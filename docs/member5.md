@@ -28,8 +28,10 @@ Tested: log lines from a real debate all parse as JSON with a request ID; Promet
 shows real data; the alert rule passes six simulated scenarios with `promtool`; the load test ran at 1, 2, 4 and 8
 users with the real model and 50, 100 and 200 with a mocked one.
 
-**Not done:** the alert has not been seen firing on the live stack (the checklist has the steps), and **nobody is
-notified when it fires**. It shows in Prometheus and on the dashboard. Email or chat needs Alertmanager or a Grafana
+The alert was also seen on the live stack: with ollama stopped it was pending within 30 s, firing 5 minutes later, and
+cleared about 3 minutes after ollama came back.
+
+**Not done: nobody is notified when the alert fires.** It shows in Prometheus and on the dashboard. Email or chat needs Alertmanager or a Grafana
 contact point, which needs an address to send to.
 
 ## Why each choice was made
