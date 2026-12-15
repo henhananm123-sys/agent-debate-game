@@ -48,7 +48,7 @@ Branch `member1-images`. Files: `Dockerfile`, `.dockerignore`, `Makefile`, `requ
 make help                       # list the targets
 make build                      # build devils-advocate:local
 make image-size                 # prints "devils-advocate:local is 92 MB (limit 200 MB)", fails if over
-make test                       # ruff + 81 unit tests inside a container
+make test                       # ruff + unit tests inside a container
 make run LLM_MODEL=<a model you have in Ollama>     # then open http://localhost:8000
 make clean
 
@@ -87,7 +87,7 @@ On Windows without `make`, run the `docker build` and `docker run` lines from th
 ## Checklist before merging (do these by hand)
 
 - [ ] `make image-size` prints a size under 200 MB and exits 0.
-- [ ] `make test` ends with `81 passed` and ruff prints `All checks passed!`.
+- [ ] `make test` ends with all tests `passed` and ruff prints `All checks passed!`.
 - [ ] `make run` starts; `http://localhost:8000` shows the start screen.
 - [ ] `docker exec devils-advocate id` shows `uid=10001`, not root.
 - [ ] `docker exec devils-advocate touch /srv/x` fails with "Read-only file system".
