@@ -25,7 +25,8 @@ compose up -d --build --wait --wait-timeout 180
 test "$(compose ps -q | wc -l)" -eq 2 || { echo "expected exactly 2 containers"; exit 1; }
 
 echo "== /health =="
-curl -fsS "http://127.0.0.1:$PORT/health"; echo
+# The retry matters only while the image has no HEALTHCHECK: then --wait returns before the app listens.
+curl -fsS --retry 30 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$PORT/health"; echo
 
 echo "== one full debate =="
 "$PYTHON" scripts/play_debate.py --base-url "http://127.0.0.1:$PORT" --wait 60
