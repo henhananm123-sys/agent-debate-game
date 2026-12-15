@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Devil's Advocate</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <a href="#" class="brand" data-nav="start">Devil's <span>Advocate</span></a>
+    <nav>
+      <a href="#" data-nav="start">New debate</a>
+      <a href="#" data-nav="history">History</a>
+    </nav>
+  </header>
+
+  <div id="model-banner" class="banner" hidden>
+    <div class="spinner"></div>
+    <div><strong>The model is loading.</strong> <span id="model-detail"></span>
+      <div class="muted">The first start downloads it once. This page updates by itself.</div></div>
+  </div>
+
+  <main>
+    <section id="view-start">
+      <h1>What are you about to do?</h1>
+      <p class="muted">State your decision. An opponent will attack it for 3 rounds, then a judge scores your defense.</p>
+      <form id="start-form">
+        <textarea id="decision" maxlength="500" rows="4" required
+          placeholder="I'm going to quit my job to open a bakery."></textarea>
+        <div class="counter"><span id="decision-count">0</span>/500</div>
+        <fieldset>
+          <legend>Choose your opponent</legend>
+          <div id="personas" class="personas"></div>
+        </fieldset>
+        <button id="start-btn" type="submit" disabled>Start the debate</button>
+        <p id="start-error" class="error" hidden></p>
+      </form>
+    </section>
+
+    <section id="view-debate" hidden>
+      <div class="debate-head">
+        <div><div class="muted" id="debate-persona"></div><h2 id="debate-decision"></h2></div>
+        <div class="round" id="round-label">Round 1 of 3</div>
+      </div>
+      <div id="transcript" class="transcript"></div>
+      <form id="reply-form" hidden>
+        <textarea id="reply" maxlength="1000" rows="4" required placeholder="Defend your decision."></textarea>
+        <div class="row">
+          <div class="counter"><span id="reply-count">0</span>/1000</div>
+          <button type="submit">Send defense</button>
+        </div>
+      </form>
+      <div id="debate-status" class="status" hidden></div>
+    </section>
+
+    <section id="view-verdict" hidden>
+      <div class="muted" id="verdict-persona"></div>
+      <h2 id="verdict-decision"></h2>
+      <div class="scorecard">
+        <div class="total"><div id="total">0</div><div class="muted">out of 40</div></div>
+        <div id="scores" class="scores"></div>
+      </div>
+      <p id="verdict-line" class="verdict-line"></p>
+      <dl class="moments">
+        <dt>Strongest moment</dt><dd id="strongest"></dd>
+        <dt>Weakest moment</dt><dd id="weakest"></dd>
+        <dt>Unanswered objection</dt><dd id="unanswered"></dd>
+      </dl>
+      <details><summary>Transcript</summary><div id="verdict-transcript" class="transcript"></div></details>
+      <button data-nav="start">Defend another decision</button>
+    </section>
+
+    <section id="view-safety" hidden>
+      <h2>Let's pause the game</h2>
+      <p id="safety-message" class="safety"></p>
+      <button data-nav="start">Back to start</button>
+    </section>
+
+    <section id="view-history" hidden>
+      <h2>Leaderboard <span class="muted">top 10</span></h2>
+      <ol id="leaderboard" class="list"></ol>
+      <h2>Past debates</h2>
+      <ul id="history" class="list"></ul>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

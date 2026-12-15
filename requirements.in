@@ -1,0 +1,5 @@
+# Top-level runtime dependencies. requirements.txt is the pinned lock built from this file:
+#   uv pip compile requirements.in -o requirements.txt --python-version 3.12 --python-platform linux
+fastapi==0.168.1
+uvicorn==0.57.0
+httpx==0.29.0
