@@ -58,7 +58,8 @@ wait_healthy() {
 }
 start() { docker compose up -d --no-build --remove-orphans; }
 
-old_tag="$(grep '^APP_TAG=' .env | cut -d= -f2- || true)"
+# the tag that last ran healthy here; empty on the first deploy
+old_tag="$(cat .deploy/current_tag 2>/dev/null || true)"
 old_image="$(grep '^APP_IMAGE=' .env | cut -d= -f2- || true)"
 [ -n "$image" ] && set_env APP_IMAGE "$image"
 set_env APP_TAG "$tag"
