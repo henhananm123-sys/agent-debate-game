@@ -39,6 +39,19 @@ Files: `docker-compose.yml`, `.env.example`, `app/config.py`, `tests/test_config
 - **Limits.** `mem_limit` stops one container taking the host down. The default model needs about 3 GB, so ollama
   gets 4 GB. `OLLAMA_CPUS` defaults to 2 because Docker refuses a limit higher than the host's CPU count, and 2 is
   safe on a small VM or a CI runner; raise it in `.env` on a bigger host (it directly speeds up the model).
+- **`OLLAMA_THREADS` must match `OLLAMA_CPUS`.** A CPU limit is a time quota: the container still *sees* every host
+  core. On the 16-thread test laptop the runtime started 8 threads inside a 2-CPU quota, and they kept being paused
+  while waiting for each other. Measured on `llama3.2:3b`:
+
+  | CPU limit | threads | tokens per second |
+  |-----------|---------|-------------------|
+  | 2 | 8 (automatic) | 1.2 |
+  | 4 | 8 (automatic) | 3.4 |
+  | 8 | 8 (automatic) | 5.1 |
+  | 2 | **2 (matched)** | **7.9** |
+
+  So the limit plus `LLAMA_ARG_THREADS` is faster than four times the CPU without it. Each number is a single run on
+  one laptop; the direction is what matters.
 - **`restart: unless-stopped`.** The stack comes back after a crash or a reboot, but stays down if a human stopped it
   on purpose (`always` would restart it even then).
 - **Hardening on the app service:** `read_only: true`, `tmpfs: /tmp`, `cap_drop: ALL`, `no-new-privileges`.
@@ -103,6 +116,8 @@ docker compose down && docker compose up -d     # history and the model are stil
       `LLM_MODEL is required but is missing or empty`. Restore the value afterwards.
 - [ ] Set `RATE_LIMIT_PER_MINUTE=abc` and `TRUST_PROXY=maybe` together: both are named in one error message.
 - [ ] `docker stats --no-stream` shows the limits (256 MiB for app, 4 GiB for ollama).
-- [ ] `docker kill devils-advocate-app-1`, wait: it is restarted by itself.
+- [ ] `docker logs devils-advocate-ollama-1 2>&1 | grep n_threads` shows the same number as `OLLAMA_CPUS`.
+- [ ] Reboot the host (or restart Docker): both containers come back by themselves. (`docker kill` does not show
+      this: Docker treats it as a manual stop.)
 - [ ] `docker compose --profile proxy up -d` and `--profile monitoring up -d` each add their containers and nothing else.
 - [ ] `.env` is not tracked: `git status` does not list it.

@@ -44,6 +44,9 @@ services:
     environment:
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE-24h}      # keep the model in memory between debates
       OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL-1}
+      # Must match the CPU limit below. By default the runtime starts one thread per physical core of
+      # the HOST; more threads than the limit allows fight for CPU time (measured: 6x slower).
+      LLAMA_ARG_THREADS: ${OLLAMA_THREADS-2}
     volumes:
       - ollama_models:/root/.ollama
     networks: [private]                                # no ports: reachable only from this network
