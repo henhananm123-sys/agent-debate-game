@@ -1,7 +1,7 @@
 # Load test results
 
 **One host with the default settings handles 2 simultaneous debates.** "Handles" means: no errors, and 95% of
-objections are complete within 30 seconds. Up to 8 at once also finished without errors, but people wait too long.
+objections are complete within 30 seconds. At 4 nothing fails but people wait too long. At 8 some verdicts time out.
 
 The limit is the model, not the app. With a fake model that answers at a fixed speed, the same app container handled
 100 simultaneous debates.
@@ -10,23 +10,30 @@ The limit is the model, not the app. With a fake model that answers at a fixed s
 
 Date: 2026-12-15. Host: laptop, Intel Core i5-12500H (16 threads), 16 GB RAM, Docker Desktop on Windows with 8 GB.
 Stack: defaults (`llama3.2:3b`, ollama limited to 2 CPUs and 4 GB, app 1 CPU and 256 MB, `OLLAMA_NUM_PARALLEL=1`),
-with the monitoring profile on. Only `RATE_LIMIT_PER_MINUTE` was raised, because k6 uses a single IP address.
+everything from all five branches merged.
 
-| Simultaneous debates | Objection, median | Objection, p95 | Verdict, average | Whole debate, average | Errors | Within the limit? |
+| Simultaneous debates | Objection, median | Objection, p95 | Verdict, average | Whole debate, average | Failed requests | Within the limit? |
 |---|---|---|---|---|---|---|
-| 1 | 9.1 s | 9.4 s | 31 s | 57 s | 0 | yes |
-| **2** | 15.4 s | 19.8 s | 48 s | 91 s | 0 | **yes** |
-| 4 | 27.9 s | 43.9 s | 88 s | 169 s | 0 | no |
-| 8 | 52.3 s | 76.4 s | 155 s | 301 s | 0 | no |
+| 1 | 13.2 s | 27.1 s | 65 s | 117 s | 0 | yes |
+| **2** | 20.3 s | 28.1 s | 94 s | 151 s | 0 | **yes, just** |
+| 4 | 43.2 s | 52.3 s | 167 s | 281 s | 0 | no |
+| 8 | 69.3 s | 90.9 s | 214 s | 369 s | 5 of 64 | no |
+
+At 8, five verdicts failed with HTTP 502: they queued behind the others for longer than `LLM_TIMEOUT_SECONDS` (300).
+The user can press "Try again", but this is the point where the host stops coping.
+
+An earlier run the same day, before the judge prompt was improved (shorter verdicts), was faster: objection p95 of
+9 s, 20 s, 44 s and 76 s for 1, 2, 4 and 8 users, with no failures. Both runs give the same answer: 2.
 
 How to read it:
 
-- Throughput stays at about 1.1 debates per minute however many run at once. Ollama answers one request at a time and
+- Throughput stays near one debate per minute however many run at once. Ollama answers one request at a time and
   the rest queue, so more users means a longer wait, not more debates.
 - The virtual users reply instantly. Real people read and type between rounds, which leaves the model free for others,
   so a real host should serve somewhat more than 2 people. That was not measured; try `-e THINK_SECONDS=30`.
 - Times include waiting in the queue and run to the last word. The first words appear earlier.
-- Each row is one run with one debate per user. Treat the numbers as a guide, not as exact.
+- Each row is one run with one debate per user, and the two runs differ by up to a factor of 3 at one user. Treat
+  the numbers as a guide, not as exact.
 
 ## With a mocked model (the app alone)
 
@@ -49,7 +56,7 @@ smaller model; point `LLM_BASE_URL` at a bigger server. Measure again after each
 ## Run it again
 
 ```bash
-# real model: set RATE_LIMIT_PER_MINUTE=100000 in .env first, and put it back to 60 afterwards
+# real model. Above 8 users set RATE_LIMIT_PER_MINUTE=100000 in .env first: k6 uses one IP address
 docker compose up -d
 docker run --rm -i --network devils-advocate_private -e BASE_URL=http://app:8000 -e VUS=2 \
   grafana/k6:2.4.0 run - < loadtest/debate.js
