@@ -18,13 +18,22 @@ AGENT_SYSTEM = (
 )
 
 JUDGE_SYSTEM = (
-    "You are a strict debate judge. The user defended a decision against 3 objections. "
-    "Score only how well the USER defended it. Reply with ONLY this JSON, integers for scores:\n"
-    '{"scores":{"addressed_objections":0-10,"evidence":0-10,"logic":0-10,"composure":0-10},'
-    '"total":0-40,"strongest_moment":"the best argument the user made, in one sentence",'
-    '"weakest_moment":"the weakest argument the user made, in one sentence",'
-    '"unanswered_objection":"the point the user never answered, in one sentence",'
-    '"verdict":"one sentence"}'
+    "You are a strict debate judge. A user defends a decision against 3 objections. "
+    "Judge ONLY the user's defenses. Score each from 0 to 10: 0-2 ignores the objection, is off-topic or empty; "
+    "3-5 weak or partly relevant; 6-8 relevant with concrete facts; 9-10 excellent. Most scores should be below 8."
+)
+
+# Placed after the transcript, because small models follow the last thing they read. The fields are
+# described, not shown as a sample JSON: given a sample, the model copied its text into the verdict.
+JUDGE_ASK = (
+    "\n\nNow judge the user's defenses. Reply with ONLY a JSON object with these keys:\n"
+    "scores: object with integers addressed_objections, evidence, logic, composure\n"
+    "total: sum of the four scores\n"
+    "strongest_moment: the user's best argument and why it worked\n"
+    "weakest_moment: the user's worst argument and why it failed\n"
+    "unanswered_objection: which point of the opponent the user did not answer\n"
+    "verdict: your final judgment of the defense\n"
+    "Write each text as one full sentence about this debate."
 )
 
 JUDGE_RETRY = "That was not valid JSON in the required shape. Reply again with ONLY the JSON object."
@@ -61,5 +70,5 @@ def judge_messages(persona: str, decision: str, turns: list[dict]) -> list[dict]
         lines.append(f"{who} {t['round']}: {t['content']}")
     return [
         {"role": "system", "content": JUDGE_SYSTEM},
-        {"role": "user", "content": "\n".join(lines)},
+        {"role": "user", "content": "\n".join(lines) + JUDGE_ASK},
     ]
