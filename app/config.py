@@ -7,11 +7,15 @@ class ConfigError(RuntimeError):
     pass
 
 
+# Must be set and non-empty. There is deliberately no fallback in code: a container started
+# without them should stop with a clear message, not run with a value nobody chose.
+REQUIRED = ("LLM_MODEL", "DB_PATH")
+
 DEFAULTS = {
     "LLM_BASE_URL": "http://ollama:11434/v1",
-    "LLM_MODEL": "llama3.2:3b",
+    "LLM_MODEL": "",
     "LLM_API_KEY": "",
-    "DB_PATH": "data/debates.db",
+    "DB_PATH": "",
     "RATE_LIMIT_PER_MINUTE": "60",
     "LLM_TIMEOUT_SECONDS": "300",
     "LLM_AUTO_PULL": "true",
@@ -39,7 +43,11 @@ class Settings:
 def load_settings(env=None) -> Settings:
     env = os.environ if env is None else env
     raw = {k: env.get(k, d).strip() for k, d in DEFAULTS.items()}
-    problems = []
+    problems = [
+        f"{name} is required but is missing or empty"
+        for name in REQUIRED
+        if not raw[name]
+    ]
 
     def positive(name):
         try:
@@ -72,5 +80,9 @@ def load_settings(env=None) -> Settings:
         trust_proxy=boolean("TRUST_PROXY"),
     )
     if problems:
-        raise ConfigError("Invalid configuration:\n  - " + "\n  - ".join(problems))
+        raise ConfigError(
+            "Invalid configuration:\n  - "
+            + "\n  - ".join(problems)
+            + "\nSet these in .env (see .env.example) or as environment variables."
+        )
     return settings

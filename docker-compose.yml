@@ -1,0 +1,115 @@
+# Default run (docker compose up) is exactly two containers: app and ollama.
+# Optional extras:  docker compose --profile proxy up -d       (Caddy, HTTPS)
+#                   docker compose --profile monitoring up -d  (Prometheus, Grafana)
+# Every ${VAR-default} below can be set in .env (see .env.example).
+name: devils-advocate
+
+services:
+  app:
+    image: ${APP_IMAGE-devils-advocate}:${APP_TAG-local}
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      LLM_BASE_URL: ${LLM_BASE_URL-http://ollama:11434/v1}
+      LLM_MODEL: ${LLM_MODEL-llama3.2:3b}
+      LLM_API_KEY: ${LLM_API_KEY-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS-300}
+      LLM_AUTO_PULL: ${LLM_AUTO_PULL-true}
+      SAFETY_LLM_CHECK: ${SAFETY_LLM_CHECK-true}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE-60}
+      TRUST_PROXY: ${TRUST_PROXY-false}
+      LOG_LEVEL: ${LOG_LEVEL-INFO}
+      DB_PATH: /data/debates.db
+    ports:
+      - "${APP_BIND-0.0.0.0}:${APP_PORT-8000}:8000"   # the only published port in the default profile
+    volumes:
+      - app_data:/data
+    networks: [private]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${APP_MEM_LIMIT-256m}
+    cpus: ${APP_CPUS-1.0}
+    # healthcheck: defined in the image (Dockerfile HEALTHCHECK calls /health)
+
+  ollama:
+    image: ollama/ollama:0.40.22
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE-24h}      # keep the model in memory between debates
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL-1}
+    volumes:
+      - ollama_models:/root/.ollama
+    networks: [private]                                # no ports: reachable only from this network
+    mem_limit: ${OLLAMA_MEM_LIMIT-4g}
+    cpus: ${OLLAMA_CPUS-2.0}
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # ---- profile: proxy (off by default) ----
+  caddy:
+    image: caddy:2.11.9-alpine
+    profiles: [proxy]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    command: caddy reverse-proxy --from ${DOMAIN-localhost} --to app:8000
+    ports:
+      - "${HTTP_PORT-80}:80"
+      - "${HTTPS_PORT-443}:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [private]
+    mem_limit: 128m
+    cpus: 0.5
+
+  # ---- profile: monitoring (off by default) ----
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [monitoring]
+    restart: unless-stopped
+    volumes:
+      - prometheus_data:/prometheus
+    networks: [private]
+    mem_limit: 512m
+    cpus: 0.5
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    profiles: [monitoring]
+    restart: unless-stopped
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD-admin}
+    ports:
+      - "${GRAFANA_BIND-127.0.0.1}:${GRAFANA_PORT-3000}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks: [private]
+    mem_limit: 512m
+    cpus: 0.5
+
+networks:
+  private:
+    driver: bridge
+
+volumes:
+  app_data:         # the SQLite file
+  ollama_models:    # downloaded models (about 2 GB for the default)
+  caddy_data:       # TLS certificates
+  caddy_config:
+  prometheus_data:
+  grafana_data:
