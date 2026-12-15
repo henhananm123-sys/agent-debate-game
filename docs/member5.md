@@ -26,7 +26,7 @@ Files: `app/observability.py`, changes in `app/main.py` and `app/server.py`, `mo
 
 Tested: log lines from a real debate all parse as JSON with a request ID; Prometheus scrapes the app; the dashboard
 shows real data; the alert rule passes six simulated scenarios with `promtool`; the load test ran at 1, 2, 4 and 8
-users with the real model and 50, 100 and 200 with a mocked one.
+users with the real model (twice) and 50, 100 and 200 with a mocked one.
 
 The alert was also seen on the live stack: with ollama stopped it was pending within 30 s, firing 5 minutes later, and
 cleared about 3 minutes after ollama came back.
