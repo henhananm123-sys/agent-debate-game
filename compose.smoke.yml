@@ -1,0 +1,21 @@
+# Override used by scripts/smoke.sh and the load test: replaces Ollama with a tiny fake LLM
+# (tests/mock_llm/server.py) so the whole stack runs in seconds with no model download.
+services:
+  ollama:
+    image: python:3.12.16-alpine3.25
+    command: ["python", "/mock/server.py"]
+    environment:
+      MOCK_MODEL: mock
+      MOCK_FIRST_JUDGE_MALFORMED: ${MOCK_FIRST_JUDGE_MALFORMED-1}   # first verdict is bad JSON: proves the retry
+      MOCK_TOKEN_DELAY_MS: ${MOCK_TOKEN_DELAY_MS-0}
+    volumes:
+      - ./tests/mock_llm:/mock:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:11434/v1/models', timeout=3)"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+      start_period: 2s
+  app:
+    environment:
+      LLM_MODEL: mock
