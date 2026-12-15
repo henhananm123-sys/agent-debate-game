@@ -50,18 +50,17 @@ server; this was not confirmed. It does not matter until the model is about 50 t
 
 ## Member 5's run
 
+<!-- TODO(member5-task5): fill in this table from your own k6 run, then delete this line -->
+
 | What | Value |
 |------|-------|
-| Date | 2026-12-15 |
-| Computer | Laptop, Intel Core i5-12500H, 16 GB RAM, Docker Desktop on Windows |
-| Users (VUS) | 2 |
-| Duration | 3m |
-| Debates completed | 4 |
-| Objection, p95 | 22.6 s |
-| Checks passed | 100% (32 of 32) |
-
-The same test a few minutes earlier, while other programs were using the laptop, finished only 2 debates with an
-objection p95 of 65.8 s. So "2 simultaneous debates" holds for a computer that does nothing else.
+| Date | |
+| Computer | |
+| Users (VUS) | |
+| Duration | |
+| Debates completed | |
+| Objection, p95 | |
+| Checks passed | |
 
 ## How to handle more
 

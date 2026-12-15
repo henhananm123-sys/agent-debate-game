@@ -10,7 +10,7 @@ services:
     build:
       context: .
       target: runtime
-    restart: unless-stopped
+    # TODO(member2-task4): add the restart policy unless-stopped, and mem_limit from APP_MEM_LIMIT (default 256m)
     depends_on:
       ollama:
         condition: service_healthy
@@ -27,30 +27,28 @@ services:
       DB_PATH: /data/debates.db
     ports:
       - "${APP_BIND-0.0.0.0}:${APP_PORT-8000}:8000"   # the only published port in the default profile
-    volumes:
-      - app_data:/data
-    networks: [private]
+    # TODO(member2-task2): mount the named volume app_data at /data
+    # TODO(member2-task1): put app on the network "private"
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: ${APP_MEM_LIMIT-256m}
     cpus: ${APP_CPUS-1.0}
     # healthcheck: defined in the image (Dockerfile HEALTHCHECK calls /health)
 
   ollama:
     image: ollama/ollama:0.40.22
-    restart: unless-stopped
+    # TODO(member2-task4): add the restart policy unless-stopped, and mem_limit from OLLAMA_MEM_LIMIT (default 4g)
     environment:
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE-24h}      # keep the model in memory between debates
       OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL-1}
       # Must match the CPU limit below. By default the runtime starts one thread per physical core of
       # the HOST; more threads than the limit allows fight for CPU time (measured: 6x slower).
       LLAMA_ARG_THREADS: ${OLLAMA_THREADS-2}
-    volumes:
-      - ollama_models:/root/.ollama
-    networks: [private]                                # no ports: reachable only from this network
-    mem_limit: ${OLLAMA_MEM_LIMIT-4g}
+    # TODO(member2-task2): mount the named volume ollama_models at /root/.ollama
+    # TODO(member2-task1): put ollama on the network "private" and delete its two ports lines
+    ports:
+      - "127.0.0.1:11435:11434"
     cpus: ${OLLAMA_CPUS-2.0}
     healthcheck:
       test: ["CMD", "ollama", "list"]
@@ -62,7 +60,8 @@ services:
   # ---- profile: proxy (off by default) ----
   caddy:
     image: caddy:2.11.9-alpine
-    profiles: [proxy]
+    # TODO(member2-task5): replace "todo" with the profile "proxy"
+    profiles: [todo]
     restart: unless-stopped
     depends_on:
       app:
@@ -84,7 +83,8 @@ services:
   # ---- profile: monitoring (off by default) ----
   prometheus:
     image: prom/prometheus:v3.17.0
-    profiles: [monitoring]
+    # TODO(member2-task5): replace "todo" with the profile "monitoring"
+    profiles: [todo]
     restart: unless-stopped
     volumes:
       - ./monitoring/prometheus:/etc/prometheus:ro
@@ -95,7 +95,8 @@ services:
 
   grafana:
     image: grafana/grafana:13.4.0
-    profiles: [monitoring]
+    # TODO(member2-task5): replace "todo" with the profile "monitoring"
+    profiles: [todo]
     restart: unless-stopped
     depends_on: [prometheus]
     environment:
@@ -116,8 +117,7 @@ networks:
     driver: bridge
 
 volumes:
-  app_data:         # the SQLite file
-  ollama_models:    # downloaded models (about 2 GB for the default)
+  # TODO(member2-task2): declare the two volumes app_data and ollama_models here
   caddy_data:       # TLS certificates
   caddy_config:
   prometheus_data:

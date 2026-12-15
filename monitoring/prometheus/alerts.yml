@@ -7,14 +7,15 @@ groups:
   - name: devils-advocate
     rules:
       - alert: DevilsAdvocateUnhealthy
+        # TODO(member5-task4): replace 999 with 5% written as a fraction, and 99h with 5 minutes
         expr: |
           (max(da_model_ready{job="app"}) or vector(0)) < 1
           or
           (
             (sum(rate(da_http_requests_total{job="app",path=~"/api/.*",status=~"5.."}[5m])) or vector(0))
             + (sum(rate(da_llm_errors_total{job="app",kind="objection"}[5m])) or vector(0))
-          ) / sum(rate(da_http_requests_total{job="app",path=~"/api/.*"}[5m])) > 0.05
-        for: 5m
+          ) / sum(rate(da_http_requests_total{job="app",path=~"/api/.*"}[5m])) > 999
+        for: 99h
         labels:
           severity: critical
         annotations:

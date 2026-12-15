@@ -1,8 +1,5 @@
-# Base image pinned by version AND digest: the tag is for humans, the digest is what is pulled.
-# To update: docker pull python:<new>-alpine<ver>, then copy the digest from
-#   docker image inspect python:<new>-alpine<ver> --format '{{index .RepoDigests 0}}'
-# Alpine, not Debian slim: the slim base alone is 179 MB, which leaves no room under the 200 MB limit.
-ARG PYTHON_IMAGE=python:3.12.16-alpine3.25@sha256:bc21b0346f531d55bcf3759f1f03df668fa0f0ba6bb1f5fa50f395f9dd680ea7
+# TODO(member1-task3): replace the moving tag 3.12-alpine with an exact version tag like X.Y.Z-alpineA.B
+ARG PYTHON_IMAGE=python:3.12-alpine
 
 # ---- builder: installs pinned dependencies into a virtualenv ----
 FROM ${PYTHON_IMAGE} AS builder
@@ -31,16 +28,12 @@ ENV PATH=/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DB_PATH=/data/debates.db
-RUN addgroup -g 10001 app \
- && adduser -u 10001 -G app -H -D -s /sbin/nologin app \
- && mkdir /data && chown app:app /data
+# TODO(member1-task1): create user "app" with uid and gid 10001, chown /data to it, and switch to it with USER
+RUN mkdir /data
 COPY --from=slim /venv /venv
 WORKDIR /srv
 COPY app ./app
-USER 10001:10001
 VOLUME /data
 EXPOSE 8000
-# /health answers 200 as soon as the app is up; model readiness is a field in the body.
-HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
-  CMD ["python", "-c", "import sys, urllib.request; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status != 200)"]
+# TODO(member1-task4): add a HEALTHCHECK that calls http://127.0.0.1:8000/health with Python (there is no curl)
 CMD ["python", "-m", "app.server"]

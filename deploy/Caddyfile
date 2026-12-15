@@ -2,7 +2,8 @@
 # DOMAIN=example.com  -> Caddy gets and renews a Let's Encrypt certificate by itself.
 #                        Needs: DNS for the domain pointing at this host, ports 80 and 443 open.
 # DOMAIN=localhost    -> Caddy signs a certificate with its own local CA (browsers warn; fine for testing).
-{$DOMAIN:localhost} {
+# TODO(member4-task5): replace :80 with the DOMAIN variable, with localhost as the default
+:80 {
 	# /metrics is for Prometheus inside the private network, not for the internet.
 	@metrics path /metrics
 	respond @metrics 404

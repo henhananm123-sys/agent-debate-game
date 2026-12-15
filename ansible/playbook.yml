@@ -127,19 +127,15 @@
         - "80"
         - "443"
 
-    - name: Deny everything else coming in, and switch the firewall on
-      community.general.ufw:
-        state: enabled
-        default: deny
-        direction: incoming
+    # TODO(member4-task2): add a ufw task that enables the firewall and denies all other incoming traffic
 
     # ---- nightly backup ----
-    - name: Back up the database every night at 03:15
+    - name: Back up the database every night
       ansible.builtin.cron:
         name: devils-advocate nightly backup
         user: "{{ app_user }}"
-        minute: "15"
-        hour: "3"
+        # TODO(member4-task4): replace "state: absent" with a minute and an hour, so it runs every night
+        state: absent
         job: "cd {{ app_dir }} && ./scripts/backup.sh >> {{ app_dir }}/backups/backup.log 2>&1"
 
   handlers:

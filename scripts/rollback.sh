@@ -21,4 +21,6 @@ if [ -z "$previous" ]; then
 fi
 
 echo "==> rolling back $TARGET to $previous"
-APP_IMAGE="" exec "$(dirname "$0")/deploy.sh" "$TARGET" "$previous"
+# TODO(member4-task3): replace the next two lines with one command: call deploy.sh with the target and the previous tag
+echo "rollback.sh is not finished yet" >&2
+exit 1

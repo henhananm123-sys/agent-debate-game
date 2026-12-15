@@ -29,7 +29,7 @@ LLM_TIME = Histogram(
     buckets=(0.25, 0.5, 1, 2.5, 5, 10, 20, 40, 80, 160, 300),
 )
 LLM_ERRORS = Counter("da_llm_errors_total", "LLM calls that failed", ["kind"])
-DEBATES_COMPLETED = Counter("da_debates_completed_total", "Debates that reached a verdict")
+# TODO(member5-task2): create the Counter da_debates_completed_total here, and increase it in debate_completed() below
 JUDGE_JSON_FAILURES = Counter("da_judge_json_failures_total", "Judge replies rejected as malformed JSON")
 MODEL_READY = Gauge("da_model_ready", "1 when the model can answer, else 0")
 
@@ -41,7 +41,6 @@ for _kind in ("objection", "judge", "safety"):
 
 def debate_completed():
     """main.py calls this each time a debate gets its verdict."""
-    DEBATES_COMPLETED.inc()
 
 
 class JsonFormatter(logging.Formatter):
@@ -50,7 +49,7 @@ class JsonFormatter(logging.Formatter):
             "time": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "logger": record.name,
-            "request_id": request_id.get(),
+            # TODO(member5-task1): add the key "request_id" with the ID of the current request
             "message": record.getMessage(),
         }
         line.update(getattr(record, "fields", {}))

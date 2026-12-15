@@ -14,8 +14,9 @@
 #              HEALTH_TIMEOUT seconds to wait for healthy (default 120)
 set -euo pipefail
 
-TARGET="${1:?usage: scripts/deploy.sh user@host TAG}"
-TAG="${2:?usage: scripts/deploy.sh user@host TAG}"
+# TODO(member4-task1): set TARGET to argument 1 and TAG to argument 2, and stop with a usage message if one is missing
+TARGET=""
+TAG=""
 REMOTE_DIR="${REMOTE_DIR:-/opt/devils-advocate}"
 SSH_PORT="${SSH_PORT:-22}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-120}"

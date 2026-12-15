@@ -1,7 +1,6 @@
 IMAGE        ?= devils-advocate
 TAG          ?= local
 PORT         ?= 8000
-MAX_MB       ?= 200
 # "make run" starts only the app and points it at an Ollama on the host machine.
 LLM_BASE_URL ?= http://host.docker.internal:11434/v1
 LLM_MODEL    ?= llama3.2:3b
@@ -12,7 +11,7 @@ LLM_AUTO_PULL ?= false
 # Task checks. On Windows without make: python scripts/check.py m2-t1
 PYTHON ?= $(shell command -v python3 || command -v python)
 
-.PHONY: help build run test clean image-size
+.PHONY: help build run test clean
 .DEFAULT_GOAL := help
 
 help: ## List targets
@@ -35,11 +34,7 @@ test: ## Lint and unit tests inside a container (no local Python needed)
 	docker build --target test -t $(IMAGE):test .
 	docker run --rm --read-only --tmpfs /tmp $(IMAGE):test
 
-image-size: build ## Print the image size and fail if it is over MAX_MB
-	@bytes=$$(docker image inspect $(IMAGE):$(TAG) --format '{{.Size}}'); \
-	mb=$$((bytes / 1000000)); \
-	echo "$(IMAGE):$(TAG) is $$mb MB (limit $(MAX_MB) MB)"; \
-	test $$mb -lt $(MAX_MB)
+# TODO(member1-task5): add the target image-size that builds the image and prints its size in MB
 
 check-%: ## Check your tasks: make check-m2-t1 (one), make check-m2 (one member), make check-all
 	@$(PYTHON) scripts/check.py $*

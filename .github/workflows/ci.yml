@@ -27,10 +27,8 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
-      - name: Lint
-        run: ruff check .
-      - name: Unit tests (LLM mocked)
-        run: pytest
+      # TODO(member3-task1): add a step that runs the linter: ruff check .
+      # TODO(member3-task2): add a step that runs the unit tests: pytest
 
   scan:
     name: Build image and scan with Trivy
@@ -44,8 +42,7 @@ jobs:
         run: |
           mb=$(( $(docker image inspect devils-advocate:ci --format '{{.Size}}') / 1000000 ))
           echo "image is ${mb} MB"; test "$mb" -lt 200
-      - name: Trivy (fails on CRITICAL)
-        run: scripts/scan.sh devils-advocate:ci
+      # TODO(member3-task4): add a step that runs scripts/scan.sh on the image devils-advocate:ci
 
   smoke:
     name: Smoke test (compose stack, mocked LLM)
@@ -54,5 +51,4 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Start stack, call /health, play one debate, tear down
-        run: scripts/smoke.sh
+      # TODO(member3-task5): add a step that runs scripts/smoke.sh (starts the stack, calls /health, plays a debate)
