@@ -29,6 +29,8 @@ idna==3.22
     #   httpx
 opentelemetry-api==1.46.1
     # via fastapi
+prometheus-client==0.26.0
+    # via -r requirements.in
 pydantic==2.14.4
     # via fastapi
 pydantic-core==2.50.5
