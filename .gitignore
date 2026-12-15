@@ -9,3 +9,4 @@ backups/
 *.db
 *.db-wal
 *.db-shm
+ansible/inventory.ini

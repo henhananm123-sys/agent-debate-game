@@ -1,0 +1,149 @@
+# Prepare a fresh Debian or Ubuntu host for Devil's Advocate: Docker, firewall, app user, nightly backup.
+#
+#   ansible-playbook -i ansible/inventory.ini ansible/playbook.yml
+#
+# Safe to run again: every task describes a state, so a second run changes nothing.
+# After it finishes, deploy with:  scripts/deploy.sh deploy@<host> <tag>
+- name: Prepare host for Devil's Advocate
+  hosts: all
+  become: true
+  vars:
+    app_user: deploy
+    app_dir: /opt/devils-advocate
+    # Public key that may log in as the app user. Defaults to the key of whoever runs the playbook.
+    app_user_pubkey: "{{ lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'HOME') + '/.ssh/id_ed25519.pub') }}"
+    domain: localhost
+    ssh_port: 22
+    docker_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_architecture] }}"
+
+  tasks:
+    - name: Stop on an unsupported system
+      ansible.builtin.assert:
+        that: ansible_distribution in ['Ubuntu', 'Debian']
+        fail_msg: "This playbook supports Ubuntu and Debian, found {{ ansible_distribution }}."
+
+    # ---- Docker ----
+    - name: Install base packages
+      ansible.builtin.apt:
+        name: [ca-certificates, curl, gnupg, ufw, cron, unattended-upgrades]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create the apt keyring folder
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Add Docker's signing key
+      ansible.builtin.get_url:
+        url: "https://download.docker.com/linux/{{ ansible_distribution | lower }}/gpg"
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+
+    - name: Add Docker's apt repository
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [arch={{ docker_arch }} signed-by=/etc/apt/keyrings/docker.asc]
+          https://download.docker.com/linux/{{ ansible_distribution | lower }}
+          {{ ansible_distribution_release }} stable
+        filename: docker
+        state: present
+
+    - name: Install Docker Engine and the compose plugin
+      ansible.builtin.apt:
+        name: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
+        state: present
+        update_cache: true
+
+    - name: Cap container log size so logs cannot fill the disk
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        mode: "0644"
+        content: |
+          {
+            "log-driver": "json-file",
+            "log-opts": { "max-size": "10m", "max-file": "5" }
+          }
+      notify: Restart docker
+
+    - name: Start Docker now and on every boot
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    # ---- app user ----
+    - name: Create the app user (may use Docker, has no sudo)
+      ansible.builtin.user:
+        name: "{{ app_user }}"
+        groups: docker
+        append: true
+        shell: /bin/bash
+        create_home: true
+
+    - name: Let the deploy key log in as the app user
+      ansible.posix.authorized_key:
+        user: "{{ app_user }}"
+        key: "{{ app_user_pubkey }}"
+
+    - name: Create the app folder
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ app_user }}"
+        group: "{{ app_user }}"
+        mode: "0750"
+      loop:
+        - "{{ app_dir }}"
+        - "{{ app_dir }}/backups"
+
+    - name: Write the first .env (never overwritten afterwards)
+      ansible.builtin.copy:
+        dest: "{{ app_dir }}/.env"
+        owner: "{{ app_user }}"
+        group: "{{ app_user }}"
+        mode: "0600"
+        force: false
+        content: |
+          # Created by the Ansible playbook. deploy.sh updates APP_IMAGE and APP_TAG.
+          COMPOSE_PROFILES=proxy
+          DOMAIN={{ domain }}
+          # Docker publishes ports past ufw, so the app port is bound to localhost only.
+          # The internet reaches the app through Caddy on 80/443.
+          APP_BIND=127.0.0.1
+          TRUST_PROXY=true
+          LLM_MODEL=llama3.2:3b
+
+    # ---- firewall ----
+    - name: Allow SSH, HTTP and HTTPS
+      community.general.ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop:
+        - "{{ ssh_port }}"
+        - "80"
+        - "443"
+
+    - name: Deny everything else coming in, and switch the firewall on
+      community.general.ufw:
+        state: enabled
+        default: deny
+        direction: incoming
+
+    # ---- nightly backup ----
+    - name: Back up the database every night at 03:15
+      ansible.builtin.cron:
+        name: devils-advocate nightly backup
+        user: "{{ app_user }}"
+        minute: "15"
+        hour: "3"
+        job: "cd {{ app_dir }} && ./scripts/backup.sh >> {{ app_dir }}/backups/backup.log 2>&1"
+
+  handlers:
+    - name: Restart docker
+      ansible.builtin.service:
+        name: docker
+        state: restarted
