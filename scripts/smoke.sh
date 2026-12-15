@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Smoke test: start the stack with compose (LLM mocked), call /health, play one debate, tear down.
+# Uses its own project name and port, so it never touches a stack you already have running.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+PORT="${SMOKE_PORT:-18000}"
+PYTHON="${PYTHON:-python3}"
+export APP_PORT="$PORT" APP_BIND=127.0.0.1 LLM_MODEL=mock RATE_LIMIT_PER_MINUTE=1000
+compose() { docker compose -p da-smoke -f docker-compose.yml -f compose.smoke.yml "$@"; }
+
+cleanup() {
+  code=$?
+  if [ "$code" -ne 0 ]; then
+    echo "--- smoke test FAILED, last container logs ---"
+    compose logs --no-color --tail 60 || true
+  fi
+  compose down -v --remove-orphans >/dev/null 2>&1 || true
+  exit "$code"
+}
+trap cleanup EXIT
+
+echo "== start stack =="
+compose up -d --build --wait --wait-timeout 180
+test "$(compose ps -q | wc -l)" -eq 2 || { echo "expected exactly 2 containers"; exit 1; }
+
+echo "== /health =="
+curl -fsS "http://127.0.0.1:$PORT/health"; echo
+
+echo "== one full debate =="
+"$PYTHON" scripts/play_debate.py --base-url "http://127.0.0.1:$PORT" --wait 60
+
+echo "== judge retry really happened (mock sent bad JSON first) =="
+compose exec -T ollama python -c "
+import json, urllib.request
+s = json.load(urllib.request.urlopen('http://127.0.0.1:11434/stats'))
+assert s['judge_calls'] == 2, s
+print('judge was called twice:', s)"
+echo "SMOKE TEST PASSED"
