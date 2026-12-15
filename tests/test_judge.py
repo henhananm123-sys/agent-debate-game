@@ -73,16 +73,17 @@ def test_missing_scores_object_is_rejected():
         validate_verdict(verdict(scores=None))
 
 
-@pytest.mark.parametrize("key", ["strongest_moment", "weakest_moment", "verdict"])
-@pytest.mark.parametrize("bad", [None, "", "  ", 5])
+@pytest.mark.parametrize("key", ["weakest_moment", "verdict"])
+@pytest.mark.parametrize("bad", [None, "", "  ", 5, "...", "one sentence", "One sentence."])
 def test_bad_text_fields_are_rejected(key, bad):
     with pytest.raises(JudgeError):
         validate_verdict(verdict(**{key: bad}))
 
 
+@pytest.mark.parametrize("key", ["strongest_moment", "unanswered_objection"])
 @pytest.mark.parametrize("empty", [None, "", "  "])
-def test_empty_unanswered_objection_means_none(empty):
-    assert validate_verdict(verdict(unanswered_objection=empty))["unanswered_objection"] == "None"
+def test_nothing_strong_or_nothing_unanswered_means_none(key, empty):
+    assert validate_verdict(verdict(**{key: empty}))[key] == "None"
 
 
 def test_extra_keys_are_dropped():

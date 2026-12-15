@@ -4,6 +4,9 @@ import re
 
 SCORE_KEYS = ("addressed_objections", "evidence", "logic", "composure")
 TEXT_KEYS = ("strongest_moment", "weakest_moment", "unanswered_objection", "verdict")
+# A bad defense may have no strong moment; a good one may leave nothing unanswered.
+MAY_BE_NONE = ("strongest_moment", "unanswered_objection")
+PLACEHOLDERS = ("", "one sentence", "string", "text")  # the model copied the format instead of judging
 MAX_SCORE = 10
 MAX_ATTEMPTS = 2  # first try plus one retry
 
@@ -65,15 +68,15 @@ def validate_verdict(data: dict) -> dict:
     out = {"scores": clean_scores, "total": compute_total(clean_scores)}
     for key in TEXT_KEYS:
         value = data.get(key)
-        if value is None and key == "unanswered_objection":
-            value = "None"
+        if value is None:
+            value = ""
         if not isinstance(value, str):
-            raise JudgeError(f"missing text field {key}")
+            raise JudgeError(f"text field {key} is not a string")
         value = value.strip()
-        if not value:
-            if key != "unanswered_objection":
-                raise JudgeError(f"empty text field {key}")
+        if not value and key in MAY_BE_NONE:
             value = "None"
+        if not value or value.lower().strip(".") in PLACEHOLDERS:
+            raise JudgeError(f"text field {key} is missing or only a placeholder")
         out[key] = value[:600]
     return out
 
