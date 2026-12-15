@@ -84,6 +84,7 @@ services:
     profiles: [monitoring]
     restart: unless-stopped
     volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
       - prometheus_data:/prometheus
     networks: [private]
     mem_limit: 512m
@@ -100,6 +101,8 @@ services:
     ports:
       - "${GRAFANA_BIND-127.0.0.1}:${GRAFANA_PORT-3000}:3000"
     volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana-dashboards:ro
       - grafana_data:/var/lib/grafana
     networks: [private]
     mem_limit: 512m

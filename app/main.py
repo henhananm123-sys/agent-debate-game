@@ -8,10 +8,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field, field_validator
 
+from . import observability as obs
 from . import prompts, safety
 from .config import Settings, load_settings
 from .db import Database
@@ -111,6 +113,8 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
                 )
         return await call_next(request)
 
+    app.add_middleware(obs.RequestMiddleware)  # added last, so it wraps everything above
+
     def require_model():
         if not model.ready:
             raise HTTPException(503, "model_loading")
@@ -137,6 +141,11 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
             "detail": model.detail,
         }
 
+    @app.get("/metrics")
+    async def metrics():
+        obs.MODEL_READY.set(model.ready)
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
     @app.get("/api/personas")
     async def personas():
         return [{"id": k, **v} for k, v in prompts.PERSONAS.items()]
@@ -147,11 +156,12 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
         if not category:
             require_model()
             if settings.safety_llm_check:
-                answer = await llm.chat(
-                    [{"role": "user", "content": prompts.SAFETY_CHECK.format(decision=body.decision)}],
-                    max_tokens=3,
-                    temperature=0,
-                )
+                with obs.llm_call("safety"):
+                    answer = await llm.chat(
+                        [{"role": "user", "content": prompts.SAFETY_CHECK.format(decision=body.decision)}],
+                        max_tokens=3,
+                        temperature=0,
+                    )
                 if answer.strip().upper().startswith("YES"):
                     category = "general"
         if category:
@@ -179,17 +189,18 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
         async def stream():
             text = ""
             try:
-                async for piece in llm.stream_chat(messages, max_tokens=170, temperature=0.8):
-                    capped = cap_words(text + piece, prompts.MAX_OBJECTION_WORDS)
-                    if capped != text:
-                        yield sse({"type": "token", "text": capped[len(text) :]})
-                    if len(capped) < len(text + piece):
+                with obs.llm_call("objection"):
+                    async for piece in llm.stream_chat(messages, max_tokens=170, temperature=0.8):
+                        capped = cap_words(text + piece, prompts.MAX_OBJECTION_WORDS)
+                        if capped != text:
+                            yield sse({"type": "token", "text": capped[len(text) :]})
+                        if len(capped) < len(text + piece):
+                            text = capped
+                            break
                         text = capped
-                        break
-                    text = capped
-                text = text.strip()
-                if not text:
-                    raise LLMError("the model returned an empty objection")
+                    text = text.strip()
+                    if not text:
+                        raise LLMError("the model returned an empty objection")
                 db.add_message(debate_id, "agent", round_no, text)
                 yield sse({"type": "done", "round": round_no, "text": text})
             except LLMError as exc:
@@ -235,15 +246,21 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
                     {"role": "assistant", "content": previous or ""},
                     {"role": "user", "content": prompts.JUDGE_RETRY},
                 ]
-            return await llm.chat(messages, max_tokens=400, temperature=0.2, json_mode=True)
+            with obs.llm_call("judge"):
+                return await llm.chat(messages, max_tokens=400, temperature=0.2, json_mode=True)
+
+        def rejected(error):
+            obs.JUDGE_JSON_FAILURES.inc()
+            log.warning("judge JSON rejected: %s", error)
 
         try:
-            result = await judge_with_retry(ask, on_failure=lambda e: log.warning("judge JSON rejected: %s", e))
+            result = await judge_with_retry(ask, on_failure=rejected)
         except JudgeError as exc:
             raise HTTPException(502, f"The judge could not produce a valid verdict. Try again. ({exc})")
         finally:
             busy.pop(debate_id, None)
         db.save_verdict(debate_id, result)
+        obs.DEBATES_COMPLETED.inc()
         return result
 
     @app.get("/api/history")

@@ -1,0 +1,22 @@
+# One rule: the service is not usable for 5 minutes, for either of two reasons.
+#  1. Model not ready. "or vector(0)" makes a missing metric count as 0, so a dead app also fires.
+#  2. More than 5% of API requests fail: HTTP 5xx, plus objections that failed mid-stream. Those
+#     already sent status 200 before failing, so the HTTP status alone would miss them.
+#     /health and /metrics are left out: constant successful probes would hide real errors.
+groups:
+  - name: devils-advocate
+    rules:
+      - alert: DevilsAdvocateUnhealthy
+        expr: |
+          (max(da_model_ready{job="app"}) or vector(0)) < 1
+          or
+          (
+            (sum(rate(da_http_requests_total{job="app",path=~"/api/.*",status=~"5.."}[5m])) or vector(0))
+            + (sum(rate(da_llm_errors_total{job="app",kind="objection"}[5m])) or vector(0))
+          ) / sum(rate(da_http_requests_total{job="app",path=~"/api/.*"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Devil's Advocate: model not ready or more than 5% errors for 5 minutes"
+          description: "Check /health for the model state and the app logs for level WARNING or ERROR."
