@@ -1,0 +1,11 @@
+# Allow-list: ignore everything, then let in only what the build needs.
+# Secrets (.env), the git history, data and docs can never leak into an image this way.
+*
+!app/
+!tests/
+!scripts/
+!requirements.txt
+!requirements-dev.txt
+!pyproject.toml
+**/__pycache__
+**/*.pyc
