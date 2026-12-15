@@ -21,8 +21,10 @@ JUDGE_SYSTEM = (
     "You are a strict debate judge. The user defended a decision against 3 objections. "
     "Score only how well the USER defended it. Reply with ONLY this JSON, integers for scores:\n"
     '{"scores":{"addressed_objections":0-10,"evidence":0-10,"logic":0-10,"composure":0-10},'
-    '"total":0-40,"strongest_moment":"...","weakest_moment":"...",'
-    '"unanswered_objection":"...","verdict":"one sentence"}'
+    '"total":0-40,"strongest_moment":"the best argument the user made, in one sentence",'
+    '"weakest_moment":"the weakest argument the user made, in one sentence",'
+    '"unanswered_objection":"the point the user never answered, in one sentence",'
+    '"verdict":"one sentence"}'
 )
 
 JUDGE_RETRY = "That was not valid JSON in the required shape. Reply again with ONLY the JSON object."
