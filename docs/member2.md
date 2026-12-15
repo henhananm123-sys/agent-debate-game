@@ -1,19 +1,94 @@
 # Member 2: Compose and configuration
 
-Branch `member2-compose` (built on top of `member1-images`, because compose needs the Dockerfile).
-Files: `docker-compose.yml`, `.env.example`, `app/config.py`, `tests/test_config.py`.
+You own how the containers run together: the network, the data, the settings and the limits.
 
-## What was built
+The project is finished except for 5 small pieces that you write yourself. Each one is marked in the code with
+`TODO(member2-taskT)`. Work in your own branch `member2-tasks`; the exact git steps are in
+[CONTRIBUTING.md](../CONTRIBUTING.md).
 
-| # | Task | Where | Result |
-|---|------|-------|--------|
-| 1 | Private network, only the app port exposed | `docker-compose.yml` network `private` | `ollama` has no `ports:`; only `app` publishes 8000 |
-| 2 | Named volumes for SQLite and the Ollama models | volumes `app_data`, `ollama_models` | Data and the 2 GB model survive `docker compose down` |
-| 3 | Config through `.env`, `.env.example`, startup validation | `.env.example`, `app/config.py`, `app/server.py` | A missing or bad value stops the app with exit code 78 and a list of every problem |
-| 4 | Restart policies, memory and CPU limits, `depends_on` with health | each service | `unless-stopped`; app 256 MB / 1 CPU, ollama 4 GB / 2 CPUs; app starts only after ollama is healthy |
-| 5 | Profiles: default, `monitoring`, `proxy` | `profiles:` on caddy, prometheus, grafana | `docker compose up` starts exactly 2 containers |
+For each task: read it, change the file, **delete the TODO comment**, run the check, commit.
 
-## Why each choice was made
+All your checks except task 3 need Docker running, but they only read the file: no container is started.
+
+| Task | What | File and line | Time | Check |
+|---|---|---|---|---|
+| 1 | Private network | `docker-compose.yml` 31, 49 | 10 min | `make check-m2-t1` |
+| 2 | Named volumes | `docker-compose.yml` 30, 48, 120 | 10 min | `make check-m2-t2` |
+| 3 | Document every setting | `.env.example` 6 | 20 min | `make check-m2-t3` |
+| 4 | Restart policy and memory limits | `docker-compose.yml` 13, 41 | 10 min | `make check-m2-t4` |
+| 5 | Profiles for the optional services | `docker-compose.yml` 63, 86, 98 | 5 min | `make check-m2-t5` |
+
+All five at once: `make check-m2`. Without `make` (Windows): `python scripts/check.py m2-t1` or `m2`.
+A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
+
+Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
+
+## Your 5 tasks
+
+### Task 1: Private network
+
+**Where:** `docker-compose.yml`, line 31; `docker-compose.yml`, line 49
+
+**What to do:** Two spots in the same file. Put `app` and `ollama` on the network `private`, which is already declared at the
+bottom. Then delete the `ports:` of `ollama` (two lines), so nobody outside can use the model.
+
+**Hint:** Look at how the `caddy` service further down does it: one line. Keep the `ports:` of `app`.
+
+**Check:** `make check-m2-t1`
+
+### Task 2: Named volumes
+
+**Where:** `docker-compose.yml`, line 30; `docker-compose.yml`, line 48; `docker-compose.yml`, line 120
+
+**What to do:** Without volumes, the debate history and the 2 GB model are lost whenever the containers are replaced. Mount
+`app_data` at `/data` in `app`, mount `ollama_models` at `/root/.ollama` in `ollama`, and declare both names in
+the `volumes:` block at the bottom. Three spots, same file.
+
+**Hint:** The `grafana` service shows the form `- name:/path` under `volumes:`. In the block at the bottom, a name
+followed by `:` and nothing else is enough.
+
+**Check:** `make check-m2-t2`
+
+### Task 3: Document every setting
+
+**Where:** `.env.example`, line 6
+
+**What to do:** Nine variables that `docker-compose.yml` uses are missing from `.env.example`. Add them, each with its default
+value and one comment line above it that says what it does.
+
+**Hint:** Run the check first: it lists the missing names. The default of each one is in `docker-compose.yml`, after the
+dash: `${LLM_MODEL-llama3.2:3b}`. What they do is in the README and in `app/config.py`. `LLM_API_KEY` stays empty:
+this file is public.
+
+**Check:** `make check-m2-t3`
+
+### Task 4: Restart policy and memory limits
+
+**Where:** `docker-compose.yml`, line 13; `docker-compose.yml`, line 41
+
+**What to do:** Two spots in the same file. Give `app` and `ollama` the restart policy `unless-stopped` and a `mem_limit`, so they
+come back after a reboot and cannot use up all the memory.
+
+**Hint:** `restart:` and `mem_limit:` are each one line, as in the `caddy` service. Take the limit from a variable with a
+default, the way `cpus:` does right there: `APP_MEM_LIMIT` with 256m, `OLLAMA_MEM_LIMIT` with 4g.
+
+**Check:** `make check-m2-t4`
+
+### Task 5: Profiles for the optional services
+
+**Where:** `docker-compose.yml`, line 63; `docker-compose.yml`, line 86; `docker-compose.yml`, line 98
+
+**What to do:** `caddy`, `prometheus` and `grafana` have the placeholder profile `todo`. Replace it: `caddy` belongs to `proxy`, the
+other two to `monitoring`. Three spots, same file.
+
+**Hint:** Check the result yourself: `docker compose --profile proxy config --services` must list caddy, and
+`docker compose config --services` must list only app and ollama.
+
+**Check:** `make check-m2-t5`
+
+## Why it is built this way
+
+This covers your whole area, not only the 5 tasks. Read it before you present.
 
 - **One user-defined bridge network, no ports on ollama.** Containers on the same network reach each other by service
   name (`http://ollama:11434`). A service without `ports:` cannot be reached from outside the host at all. So the
@@ -59,7 +134,19 @@ Files: `docker-compose.yml`, `.env.example`, `app/config.py`, `tests/test_config
   grafana services are defined here so the profiles exist and start; Member 4 and Member 5 add their real
   configuration (Caddyfile, scrape config, dashboard) in their own branches.
 
+## Everything in your area (finished version)
+
+| # | Task | Where | Result |
+|---|------|-------|--------|
+| 1 | Private network, only the app port exposed | `docker-compose.yml` network `private` | `ollama` has no `ports:`; only `app` publishes 8000 |
+| 2 | Named volumes for SQLite and the Ollama models | volumes `app_data`, `ollama_models` | Data and the 2 GB model survive `docker compose down` |
+| 3 | Config through `.env`, `.env.example`, startup validation | `.env.example`, `app/config.py`, `app/server.py` | A missing or bad value stops the app with exit code 78 and a list of every problem |
+| 4 | Restart policies, memory and CPU limits, `depends_on` with health | each service | `unless-stopped`; app 256 MB / 1 CPU, ollama 4 GB / 2 CPUs; app starts only after ollama is healthy |
+| 5 | Profiles: default, `monitoring`, `proxy` | `profiles:` on caddy, prometheus, grafana | `docker compose up` starts exactly 2 containers |
+
 ## Commands to demonstrate
+
+These show the finished state, so some work only when your tasks are done.
 
 ```bash
 docker compose config -q && echo valid          # syntax check
@@ -105,7 +192,7 @@ docker compose down && docker compose up -d     # history and the model are stil
    `.dockerignore` allow-list keeps it out of the image. The app never logs it. For a real deployment a secrets
    manager or Docker secrets would be the next step; for a free local model the key is empty anyway.
 
-## Checklist before merging (do these by hand)
+## Check by hand when all members are merged
 
 - [ ] `docker compose config -q` prints nothing and exits 0.
 - [ ] `docker compose up -d` on a clean machine starts exactly 2 containers (`docker compose ps`).
@@ -121,3 +208,6 @@ docker compose down && docker compose up -d     # history and the model are stil
       this: Docker treats it as a manual stop.)
 - [ ] `docker compose --profile proxy up -d` and `--profile monitoring up -d` each add their containers and nothing else.
 - [ ] `.env` is not tracked: `git status` does not list it.
+
+Stuck for more than 20 minutes? Ask the team first. The finished version is in the branch `solution`:
+`git diff origin/main origin/solution -- docker-compose.yml` shows the answer. You must be able to explain every line you hand in.

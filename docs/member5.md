@@ -1,9 +1,117 @@
 # Member 5: Monitoring and reliability
 
-Branch `member5-monitoring` (built on `member2-compose`).
-Files: `app/observability.py`, changes in `app/main.py` and `app/server.py`, `monitoring/`, `loadtest/`, `tests/test_observability.py`.
+You own how the team knows that the app works, and how many people it can serve.
 
-## What was built
+The project is finished except for 5 small pieces that you write yourself. Each one is marked in the code with
+`TODO(member5-taskT)`. Work in your own branch `member5-tasks`; the exact git steps are in
+[CONTRIBUTING.md](../CONTRIBUTING.md).
+
+For each task: read it, change the file, **delete the TODO comment**, run the check, commit.
+
+Tasks 4 and 5 need Docker running. Task 5 needs the real model, so do it when your computer is not busy.
+
+| Task | What | File and line | Time | Check |
+|---|---|---|---|---|
+| 1 | Request ID in the logs | `app/observability.py` 52 | 5 min | `make check-m5-t1` |
+| 2 | Count completed debates | `app/observability.py` 32 | 10 min | `make check-m5-t2` |
+| 3 | Let Prometheus collect from the app | `monitoring/prometheus/prometheus.yml` 9 | 5 min | `make check-m5-t3` |
+| 4 | The alert threshold | `monitoring/prometheus/alerts.yml` 10 | 10 min | `make check-m5-t4` |
+| 5 | Load test | `loadtest/debate.js` 12; `loadtest/RESULTS.md` 53 | 20 min | `make check-m5-t5` |
+
+All five at once: `make check-m5`. Without `make` (Windows): `python scripts/check.py m5-t1` or `m5`.
+A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
+
+Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
+
+## Your 5 tasks
+
+### Task 1: Request ID in the logs
+
+**Where:** `app/observability.py`, line 52
+
+**What to do:** Add the request ID to the log line, so all lines of one request can be found together.
+
+**Hint:** The dictionary `line` in `JsonFormatter.format` becomes the JSON. `request_id` is a `ContextVar`, defined near
+the top of the file; `.get()` gives the value for the current request.
+
+**Check:** `make check-m5-t1`
+
+### Task 2: Count completed debates
+
+**Where:** `app/observability.py`, line 32
+
+**What to do:** Two spots in the same file. At the TODO, create the counter `da_debates_completed_total`. Then increase it in the
+function `debate_completed()` below; `main.py` already calls that function after each verdict.
+
+**Hint:** The line below the TODO, `JUDGE_JSON_FAILURES`, is a counter with the same form. A counter goes up by one with
+`.inc()`.
+
+**Check:** `make check-m5-t2`
+
+### Task 3: Let Prometheus collect from the app
+
+**Where:** `monitoring/prometheus/prometheus.yml`, line 9
+
+**What to do:** The list of targets is empty. Add the app, so Prometheus reads `/metrics` every 15 seconds.
+
+**Hint:** Inside Docker, containers find each other by service name, not by `localhost`. Use the service name from
+`docker-compose.yml` and the port inside the container, as one string in quotes.
+
+**Check:** `make check-m5-t3`
+
+### Task 4: The alert threshold
+
+**Where:** `monitoring/prometheus/alerts.yml`, line 10
+
+**What to do:** Two numbers are placeholders. The alert must fire when more than 5% of the requests fail, for 5 minutes. Replace
+`999` and `99h`.
+
+**Hint:** The rule divides failed requests by all requests, so the result is between 0 and 1. Durations are written like
+`30s` or `2h`. The check then simulates six situations with Prometheus' own test tool.
+
+**Check:** `make check-m5-t4`
+
+### Task 5: Load test
+
+**Where:** `loadtest/debate.js`, line 12; `loadtest/RESULTS.md`, line 53
+
+**What to do:** Set the number of users and the duration in the k6 script. Run it against the real stack, then fill in the table
+"Member 5's run" in `loadtest/RESULTS.md` with your own numbers.
+
+**Hint:** Start with 2 users and 3 minutes. Start the app with `docker compose up -d` and wait until the page says the model
+is ready. Then:
+```bash
+docker run --rm -i --network container:devils-advocate-app-1 \
+  grafana/k6:2.4.0 run - < loadtest/debate.js
+```
+(In PowerShell: `Get-Content loadtest/debate.js | docker run --rm -i --network container:devils-advocate-app-1
+grafana/k6:2.4.0 run -`.) The run takes longer than the duration, because started debates may finish. k6 prints
+`debates_completed`, `objection_seconds` with `p(95)`, and `checks_succeeded`. A red cross at `p(95)<30` is a
+result, not a mistake: it means your computer is too slow for that many users. Write down what you measured.
+
+**Check:** `make check-m5-t5`
+
+## Why it is built this way
+
+This covers your whole area, not only the 5 tasks. Read it before you present.
+
+- **JSON logs.** A tool can filter `status >= 500` without guessing at text. The request ID links every line of one
+  request, so one failed debate can be followed among many.
+- **The request ID travels in a `ContextVar`.** Each request has its own value even though one thread serves many at
+  once, and no function needs an extra parameter. Lines outside a request (startup, model check) show `-`.
+- **An incoming `X-Request-ID` is kept only if it is short and plain.** It goes into the logs, so free text would let
+  a caller write junk there.
+- **Path labels use the template** `/api/debates/{debate_id}`, not the real URL. Otherwise every debate would create
+  new time series until Prometheus ran out of memory.
+- **Failed streams are counted separately.** A streamed answer sends status 200 before the first word. If the model
+  fails halfway, the status still says 200. The alert adds `da_llm_errors_total` so these are not missed.
+- **`or vector(0)` in the alert.** If the app is dead there is no metric at all, and a comparison with nothing never
+  fires. This turns "missing" into 0, so a dead app fires too.
+- **`/health` and `/metrics` are left out of the error rate.** They succeed every few seconds and would hide real
+  failures on a quiet service.
+- **Grafana is bound to localhost, and Prometheus has no port at all.** The default login is `admin` / `admin`.
+
+## Everything in your area (finished version)
 
 | # | Task | Where | Result |
 |---|------|-------|--------|
@@ -22,37 +130,9 @@ Files: `app/observability.py`, changes in `app/main.py` and `app/server.py`, `mo
 | `da_judge_json_failures_total` | Judge replies that were malformed |
 | `da_llm_errors_total`, `da_model_ready` | Used by the alert |
 
-## What was tested, and what was not
-
-Tested: log lines from a real debate all parse as JSON with a request ID; Prometheus scrapes the app; the dashboard
-shows real data; the alert rule passes six simulated scenarios with `promtool`; the load test ran at 1, 2, 4 and 8
-users with the real model (twice) and 50, 100 and 200 with a mocked one.
-
-The alert was also seen on the live stack: with ollama stopped it was pending within 30 s, firing 5 minutes later, and
-cleared about 3 minutes after ollama came back.
-
-**Not done: nobody is notified when the alert fires.** It shows in Prometheus and on the dashboard. Email or chat needs Alertmanager or a Grafana
-contact point, which needs an address to send to.
-
-## Why each choice was made
-
-- **JSON logs.** A tool can filter `status >= 500` without guessing at text. The request ID links every line of one
-  request, so one failed debate can be followed among many.
-- **The request ID travels in a `ContextVar`.** Each request has its own value even though one thread serves many at
-  once, and no function needs an extra parameter. Lines outside a request (startup, model check) show `-`.
-- **An incoming `X-Request-ID` is kept only if it is short and plain.** It goes into the logs, so free text would let
-  a caller write junk there.
-- **Path labels use the template** `/api/debates/{debate_id}`, not the real URL. Otherwise every debate would create
-  new time series until Prometheus ran out of memory.
-- **Failed streams are counted separately.** A streamed answer sends status 200 before the first word. If the model
-  fails halfway, the status still says 200. The alert adds `da_llm_errors_total` so these are not missed.
-- **`or vector(0)` in the alert.** If the app is dead there is no metric at all, and a comparison with nothing never
-  fires. This turns "missing" into 0, so a dead app fires too.
-- **`/health` and `/metrics` are left out of the error rate.** They succeed every few seconds and would hide real
-  failures on a quiet service.
-- **Grafana is bound to localhost, and Prometheus has no port at all.** The default login is `admin` / `admin`.
-
 ## Commands to demonstrate
+
+These show the finished state, so some work only when your tasks are done.
 
 ```bash
 docker compose --profile monitoring up -d
@@ -90,7 +170,19 @@ On a server, reach Grafana through SSH: `ssh -L 3000:localhost:3000 deploy@HOST`
    Notifications, logs stored outside the host (today they disappear with the container), and monitoring from another
    machine, because if this host dies its Prometheus dies with it.
 
-## Checklist before merging (do these by hand)
+## What was tested on the finished version, and what was not
+
+Tested: log lines from a real debate all parse as JSON with a request ID; Prometheus scrapes the app; the dashboard
+shows real data; the alert rule passes six simulated scenarios with `promtool`; the load test ran at 1, 2, 4 and 8
+users with the real model (twice) and 50, 100 and 200 with a mocked one.
+
+The alert was also seen on the live stack: with ollama stopped it was pending within 30 s, firing 5 minutes later, and
+cleared about 3 minutes after ollama came back.
+
+**Not done: nobody is notified when the alert fires.** It shows in Prometheus and on the dashboard. Email or chat needs Alertmanager or a Grafana
+contact point, which needs an address to send to.
+
+## Check by hand when all members are merged
 
 - [ ] `docker compose up -d` without a profile still starts only 2 containers.
 - [ ] Every line of `docker compose logs --no-log-prefix app` is JSON with a `request_id`.
@@ -103,3 +195,6 @@ On a server, reach Grafana through SSH: `ssh -L 3000:localhost:3000 deploy@HOST`
 - [ ] `RATE_LIMIT_PER_MINUTE` is back to 60 in `.env` after the load test.
 - [ ] Change the Grafana password before anyone outside your machine can reach it.
 - [ ] Decide with the team where alerts should be sent.
+
+Stuck for more than 20 minutes? Ask the team first. The finished version is in the branch `solution`:
+`git diff origin/main origin/solution -- app/observability.py` shows the answer. You must be able to explain every line you hand in.

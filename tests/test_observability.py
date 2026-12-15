@@ -1,9 +1,20 @@
 import json
 import logging
+from pathlib import Path
+
+import pytest
 
 from app.observability import JsonFormatter, request_id
 
 from .conftest import GOOD_VERDICT, FakeLLM, play
+
+SOURCE = (Path(__file__).parent.parent / "app" / "observability.py").read_text(encoding="utf-8")
+
+
+def needs_task(number):
+    """Skip a test while its team task is still open; it switches itself on when the TODO line is gone."""
+    marker = f"TODO(member5-task{number})"
+    return pytest.mark.skipif(marker in SOURCE, reason=f"{marker} is still open")
 
 
 def metric(client, name):
@@ -14,6 +25,7 @@ def metric(client, name):
     return 0.0
 
 
+@needs_task(1)
 def test_log_lines_are_json_with_a_request_id():
     record = logging.LogRecord("da.x", logging.INFO, __file__, 1, 'say "%s"', ("hi",), None)
     record.fields = {"status": 200}
@@ -54,10 +66,9 @@ def test_warning_inside_a_streamed_request_carries_its_id(make_client, caplog):
     assert metric(client, 'da_llm_errors_total{kind="objection"}') == before + 1
 
 
-def test_metrics_count_debates_judge_failures_and_llm_time(make_client):
+def test_metrics_count_judge_failures_and_llm_time(make_client):
     client = make_client(FakeLLM(judge_replies=["not json", json.dumps(GOOD_VERDICT)]))
     names = {
-        "da_debates_completed_total": 1,
         "da_judge_json_failures_total": 1,
         'da_llm_response_seconds_count{kind="objection"}': 3,
         'da_llm_response_seconds_count{kind="judge"}': 2,
@@ -74,3 +85,14 @@ def test_metrics_count_debates_judge_failures_and_llm_time(make_client):
 
 def test_model_ready_metric_is_zero_while_loading(make_client):
     assert metric(make_client(FakeLLM(installed=False), LLM_AUTO_PULL="false"), "da_model_ready") == 0
+
+
+@needs_task(2)
+def test_metrics_count_completed_debates(make_client):
+    client = make_client()
+    before = metric(client, "da_debates_completed_total")
+    debate_id = play(client)
+    assert metric(client, "da_debates_completed_total") == before  # not finished without a verdict
+    for _ in range(2):  # asking again returns the stored verdict and must not count twice
+        client.post(f"/api/debates/{debate_id}/verdict")
+    assert metric(client, "da_debates_completed_total") == before + 1

@@ -39,6 +39,11 @@ for _kind in ("objection", "judge", "safety"):
     LLM_TIME.labels(_kind)
 
 
+def debate_completed():
+    """main.py calls this each time a debate gets its verdict."""
+    DEBATES_COMPLETED.inc()
+
+
 class JsonFormatter(logging.Formatter):
     def format(self, record):
         line = {

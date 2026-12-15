@@ -9,11 +9,14 @@ LLM_MODEL    ?= llama3.2:3b
 # (ollama pull $(LLM_MODEL)) or run with LLM_AUTO_PULL=true.
 LLM_AUTO_PULL ?= false
 
-.PHONY: help build run test clean image-size
+# Task checks. On Windows without make: python scripts/check.py m2-t1
+PYTHON ?= $(shell command -v python3 || command -v python)
+
+.PHONY: help build run test clean image-size check-all
 .DEFAULT_GOAL := help
 
 help: ## List targets
-	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
+	@grep -E '^[a-z%-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
 
 build: ## Build the app image
 	docker build --target runtime -t $(IMAGE):$(TAG) .
@@ -37,6 +40,9 @@ image-size: build ## Print the image size and fail if it is over MAX_MB
 	mb=$$((bytes / 1000000)); \
 	echo "$(IMAGE):$(TAG) is $$mb MB (limit $(MAX_MB) MB)"; \
 	test $$mb -lt $(MAX_MB)
+
+check-%: ## Check your tasks: make check-m2-t1 (one), make check-m2 (one member), make check-all
+	@$(PYTHON) scripts/check.py $*
 
 clean: ## Remove the built images, the "make run" data volume and local caches
 	-docker rm -f devils-advocate

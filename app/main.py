@@ -260,7 +260,7 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
         finally:
             busy.pop(debate_id, None)
         db.save_verdict(debate_id, result)
-        obs.DEBATES_COMPLETED.inc()
+        obs.debate_completed()
         return result
 
     @app.get("/api/history")

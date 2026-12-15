@@ -48,6 +48,21 @@ Fake model: 100 ms per word, about 3 s per objection, any number at once. Three 
 At 200 the app starts failing. The likely cause is the HTTP client's default limit of 100 connections to the model
 server; this was not confirmed. It does not matter until the model is about 50 times faster.
 
+## Member 5's run
+
+| What | Value |
+|------|-------|
+| Date | 2026-12-15 |
+| Computer | Laptop, Intel Core i5-12500H, 16 GB RAM, Docker Desktop on Windows |
+| Users (VUS) | 2 |
+| Duration | 3m |
+| Debates completed | 4 |
+| Objection, p95 | 22.6 s |
+| Checks passed | 100% (32 of 32) |
+
+The same test a few minutes earlier, while other programs were using the laptop, finished only 2 debates with an
+objection p95 of 65.8 s. So "2 simultaneous debates" holds for a computer that does nothing else.
+
 ## How to handle more
 
 In order of effect: run Ollama on a GPU; give it more CPUs (raise `OLLAMA_CPUS` and `OLLAMA_THREADS` together); use a
@@ -58,13 +73,16 @@ smaller model; point `LLM_BASE_URL` at a bigger server. Measure again after each
 ```bash
 # real model. Above 8 users set RATE_LIMIT_PER_MINUTE=100000 in .env first: k6 uses one IP address
 docker compose up -d
-docker run --rm -i --network devils-advocate_private -e BASE_URL=http://app:8000 -e VUS=2 \
+docker run --rm -i --network container:devils-advocate-app-1 -e VUS=2 -e DURATION=3m \
   grafana/k6:2.4.0 run - < loadtest/debate.js
 
-# mocked model (compose.smoke.yml comes from Member 3's branch)
+# mocked model
 export RATE_LIMIT_PER_MINUTE=10000000 MOCK_TOKEN_DELAY_MS=100 MOCK_FIRST_JUDGE_MALFORMED=0 APP_PORT=18200
 docker compose -p da-load -f docker-compose.yml -f compose.smoke.yml up -d --wait --build
-docker run --rm -i --network da-load_private -e BASE_URL=http://app:8000 -e VUS=100 -e ITERATIONS=3 \
+docker run --rm -i --network container:da-load-app-1 -e VUS=100 -e DURATION=1m \
   grafana/k6:2.4.0 run - < loadtest/debate.js
 docker compose -p da-load -f docker-compose.yml -f compose.smoke.yml down -v
 ```
+
+The two big tables above were made with an earlier version of the script: a fixed number of debates per user (1 with
+the real model, 3 with the mocked one) instead of a duration.

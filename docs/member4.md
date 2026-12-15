@@ -1,37 +1,95 @@
 # Member 4: Deployment
 
-Branch `member4-deploy` (built on `member2-compose`).
-Files: `scripts/deploy.sh`, `scripts/rollback.sh`, `scripts/backup.sh`, `scripts/restore.sh`, `ansible/`, `deploy/Caddyfile`, the `caddy` service in `docker-compose.yml`.
+You own how the app gets onto a server, and how it gets back to yesterday if something breaks.
 
-## What was built
+The project is finished except for 5 small pieces that you write yourself. Each one is marked in the code with
+`TODO(member4-taskT)`. Work in your own branch `member4-tasks`; the exact git steps are in
+[CONTRIBUTING.md](../CONTRIBUTING.md).
 
-| # | Task | Where | Result |
-|---|------|-------|--------|
-| 1 | Deploy a given tag to any Linux host over SSH | `scripts/deploy.sh` | Copies config, pulls the tag, restarts, waits for healthy, puts the old tag back if it fails |
-| 2 | Prepare a fresh host | `ansible/playbook.yml` | Docker, ufw firewall, `deploy` user, first `.env`, nightly backup cron |
-| 3 | Return to the previous tag | `scripts/rollback.sh` | Reads the recorded previous tag and deploys it again |
-| 4 | Nightly backup and tested restore | `scripts/backup.sh`, `scripts/restore.sh` | Online SQLite backup, integrity check, 14 days kept |
-| 5 | HTTPS with automatic certificates | `deploy/Caddyfile`, profile `proxy` | Caddy gets and renews the certificate for `DOMAIN` |
+For each task: read it, change the file, **delete the TODO comment**, run the check, commit.
 
-## What was tested, and what was not
+No server is needed for the checks: they use a fake `ssh` that only writes down what it was told, so nothing is
+deployed. Task 5 needs Docker running.
 
-| Tested | How |
-|--------|-----|
-| Deploy v1, deploy v2, rollback to v1 | Over real SSH into a container running sshd, pulling from a local registry |
-| Image that crashes on start, tag that does not exist | Both: exit 1, and the previous version was running again |
-| Backup, delete all rows, restore | 5 debates backed up, 0 left, 5 restored |
-| Restore from a damaged file, restore without `--yes` | Refused, database unchanged |
-| Ansible playbook | Run twice in an Ubuntu 24.04 container with systemd: first 14 changes, second 0 |
-| Caddy on `localhost` | HTTPS answers, HTTP redirects, `/metrics` is 404, tokens still stream one by one |
+| Task | What | File and line | Time | Check |
+|---|---|---|---|---|
+| 1 | Host and tag in deploy.sh | `scripts/deploy.sh` 17 | 10 min | `make check-m4-t1` |
+| 2 | Switch the firewall on | `ansible/playbook.yml` 130 | 15 min | `make check-m4-t2` |
+| 3 | Finish rollback.sh | `scripts/rollback.sh` 24 | 10 min | `make check-m4-t3` |
+| 4 | Backup every night | `ansible/playbook.yml` 137 | 5 min | `make check-m4-t4` |
+| 5 | Site address for HTTPS | `deploy/Caddyfile` 5 | 5 min | `make check-m4-t5` |
 
-| **Not tested: you must do this** | Why |
-|--------|-----|
-| Deploy to a real server | No host was available |
-| Ansible over SSH on a real VM, and the firewall seen from outside | Same; the container run used a local connection |
-| A real Let's Encrypt certificate | Needs a public domain pointing at the host |
-| The cron job actually firing at 03:15 | The entry was checked, the night was not waited for |
+All five at once: `make check-m4`. Without `make` (Windows): `python scripts/check.py m4-t1` or `m4`.
+A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
 
-## Why each choice was made
+Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
+
+## Your 5 tasks
+
+### Task 1: Host and tag in deploy.sh
+
+**Where:** `scripts/deploy.sh`, line 17
+
+**What to do:** The script is called as `scripts/deploy.sh user@host TAG`, but both variables are empty. Set `TARGET` to the first
+argument and `TAG` to the second. If one is missing, the script must stop and say how to use it.
+
+**Hint:** `$1` is the first argument. `"${1:?some message}"` means: use argument 1, or stop with this message. `rollback.sh`
+does the same thing near the top.
+
+**Check:** `make check-m4-t1`
+
+### Task 2: Switch the firewall on
+
+**Where:** `ansible/playbook.yml`, line 130
+
+**What to do:** The playbook allows SSH, HTTP and HTTPS, but the firewall itself is still off. Add a task at the TODO that enables
+ufw and denies all other incoming traffic.
+
+**Hint:** Copy the shape of the task above it: a `name:` and then `community.general.ufw:`. You need three options: `state`,
+`default` and `direction`. They are explained at
+https://docs.ansible.com/ansible/latest/collections/community/general/ufw_module.html. It must come after the
+task that allows SSH. Why?
+
+**Check:** `make check-m4-t2`
+
+### Task 3: Finish rollback.sh
+
+**Where:** `scripts/rollback.sh`, line 24
+
+**What to do:** The script already finds the previous tag, but does nothing with it. Replace the last two lines with one command
+that deploys that tag again.
+
+**Hint:** The host is in `$TARGET`, the tag in `$previous`. Call `deploy.sh` with both, in that order. Use
+`"$(dirname "$0")/deploy.sh"`, so it works from any folder. Put every variable in double quotes.
+
+**Check:** `make check-m4-t3`
+
+### Task 4: Backup every night
+
+**Where:** `ansible/playbook.yml`, line 137
+
+**What to do:** The cron job for the backup is switched off with `state: absent`. Replace that line with a time at night.
+
+**Hint:** Two options, each a number in quotes: `minute:` and `hour:`. With `hour: "5"` alone it would run 60 times, once
+for every minute of that hour. Choose an hour from 0 to 5.
+
+**Check:** `make check-m4-t4`
+
+### Task 5: Site address for HTTPS
+
+**Where:** `deploy/Caddyfile`, line 5
+
+**What to do:** Caddy now serves plain HTTP on port 80 for any name. Replace `:80` with the domain from the settings. As soon as
+Caddy knows a domain, it gets the certificate by itself.
+
+**Hint:** In a Caddyfile, `{$NAME:default}` reads an environment variable, with a default after the colon. The variable is
+`DOMAIN` and the default is `localhost`. Keep the space and the `{` at the end of the line.
+
+**Check:** `make check-m4-t5`
+
+## Why it is built this way
+
+This covers your whole area, not only the 5 tasks. Read it before you present.
 
 - **SSH and compose, not Kubernetes.** One host and two containers. The script needs only `ssh`, `tar` and Docker.
 - **Health-gated deploy with automatic revert.** "The container started" is not "it works". The script waits for the
@@ -49,7 +107,19 @@ Files: `scripts/deploy.sh`, `scripts/rollback.sh`, `scripts/backup.sh`, `scripts
   proxy it must stay false, or anyone could fake the `X-Forwarded-For` header.
 - **The `deploy` user has no sudo**, but membership of the `docker` group is close to root access. Protect its key.
 
+## Everything in your area (finished version)
+
+| # | Task | Where | Result |
+|---|------|-------|--------|
+| 1 | Deploy a given tag to any Linux host over SSH | `scripts/deploy.sh` | Copies config, pulls the tag, restarts, waits for healthy, puts the old tag back if it fails |
+| 2 | Prepare a fresh host | `ansible/playbook.yml` | Docker, ufw firewall, `deploy` user, first `.env`, nightly backup cron |
+| 3 | Return to the previous tag | `scripts/rollback.sh` | Reads the recorded previous tag and deploys it again |
+| 4 | Nightly backup and tested restore | `scripts/backup.sh`, `scripts/restore.sh` | Online SQLite backup, integrity check, 14 days kept |
+| 5 | HTTPS with automatic certificates | `deploy/Caddyfile`, profile `proxy` | Caddy gets and renews the certificate for `DOMAIN` |
+
 ## Commands to demonstrate
+
+These show the finished state, so some work only when your tasks are done.
 
 ```bash
 # prepare a host
@@ -91,7 +161,25 @@ If the GHCR package is private, log in once on the host: `docker login ghcr.io`,
    Each task describes a desired state, so running it again is safe: the second run changed 0 things. A shell script
    would need a hand-written "is it already done?" check for every step.
 
-## Checklist before merging (do these by hand)
+## What was tested on the finished version, and what was not
+
+| Tested | How |
+|--------|-----|
+| Deploy v1, deploy v2, rollback to v1 | Over real SSH into a container running sshd, pulling from a local registry |
+| Image that crashes on start, tag that does not exist | Both: exit 1, and the previous version was running again |
+| Backup, delete all rows, restore | 5 debates backed up, 0 left, 5 restored |
+| Restore from a damaged file, restore without `--yes` | Refused, database unchanged |
+| Ansible playbook | Run twice in an Ubuntu 24.04 container with systemd: first 14 changes, second 0 |
+| Caddy on `localhost` | HTTPS answers, HTTP redirects, `/metrics` is 404, tokens still stream one by one |
+
+| **Not tested: you must do this** | Why |
+|--------|-----|
+| Deploy to a real server | No host was available |
+| Ansible over SSH on a real VM, and the firewall seen from outside | Same; the container run used a local connection |
+| A real Let's Encrypt certificate | Needs a public domain pointing at the host |
+| The cron job actually firing at 03:15 | The entry was checked, the night was not waited for |
+
+## Check by hand when all members are merged
 
 - [ ] On a real fresh VM: the playbook finishes with `failed=0`; a second run shows `changed=0`.
 - [ ] You can still log in over SSH after the firewall is on. Keep your first session open while you test this.
@@ -103,3 +191,6 @@ If the GHCR package is private, log in once on the host: `docker login ghcr.io`,
 - [ ] The morning after, `backups/` on the host has a file from 03:15 UTC (or the host's time zone).
 - [ ] Restore that file on a test copy and check the History page.
 - [ ] Decide where a second copy of the backups is kept, off this host.
+
+Stuck for more than 20 minutes? Ask the team first. The finished version is in the branch `solution`:
+`git diff origin/main origin/solution -- scripts/deploy.sh` shows the answer. You must be able to explain every line you hand in.

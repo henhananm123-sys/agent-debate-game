@@ -1,18 +1,21 @@
-// k6 load test: each virtual user plays complete debates (safety check, 3 objections, judge).
-//   docker run --rm -i --network devils-advocate_private -e BASE_URL=http://app:8000 \
-//     -e VUS=2 grafana/k6:2.4.0 run - < loadtest/debate.js
+// k6 load test: each virtual user plays complete debates (safety check, 3 objections, judge),
+// one after the other, until the time is up. A debate that has started may finish.
+//   docker run --rm -i --network container:devils-advocate-app-1 \
+//     grafana/k6:2.4.0 run - < loadtest/debate.js
+// Other values for one run, without editing: add -e VUS=4 -e DURATION=10m
 // Raise RATE_LIMIT_PER_MINUTE first: all virtual users share one IP address.
 import http from "k6/http";
 import { check, fail, sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
 
 const BASE = __ENV.BASE_URL || "http://localhost:8000";
-const VUS = Number(__ENV.VUS || 1);
+const VUS = Number(__ENV.VUS || 2);
+const DURATION = __ENV.DURATION || "3m";
 const THINK = Number(__ENV.THINK_SECONDS || 0); // time a person spends reading and typing
 
 export const options = {
   scenarios: {
-    debates: { executor: "per-vu-iterations", vus: VUS, iterations: Number(__ENV.ITERATIONS || 1), maxDuration: "30m" },
+    debates: { executor: "constant-vus", vus: VUS, duration: DURATION, gracefulStop: "15m" },
   },
   thresholds: {
     checks: ["rate>0.99"],

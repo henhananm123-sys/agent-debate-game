@@ -1,18 +1,100 @@
 # Member 1: Images
 
-Branch `member1-images`. Files: `Dockerfile`, `.dockerignore`, `Makefile`, `requirements.in`, `requirements.txt`.
+You own how the app becomes a Docker image: small, safe to run, and the same every time it is built.
 
-## What was built
+The project is finished except for 5 small pieces that you write yourself. Each one is marked in the code with
+`TODO(member1-taskT)`. Work in your own branch `member1-tasks`; the exact git steps are in
+[CONTRIBUTING.md](../CONTRIBUTING.md).
 
-| # | Task | Where | Result |
-|---|------|-------|--------|
-| 1 | Multi-stage Dockerfile, final image under 200 MB | `Dockerfile` | 4 stages; final image measured at **92 MB** |
-| 2 | Non-root user, read-only root filesystem | `Dockerfile` (`USER 10001:10001`), `make run` (`--read-only`) | Runs as uid 10001; only `/data` and `/tmp` are writable |
-| 3 | `.dockerignore`, pinned base image and dependencies | `.dockerignore`, `Dockerfile` `ARG PYTHON_IMAGE`, `requirements.txt` | Base pinned by tag and digest; every Python package pinned with `==` |
-| 4 | `HEALTHCHECK` that calls `/health` | `Dockerfile` | Container reports `healthy` about 20 s after start |
-| 5 | Makefile targets | `Makefile` | `build`, `run`, `test`, `clean`, `image-size` (plus `help`) |
+For each task: read it, change the file, **delete the TODO comment**, run the check, commit.
 
-## Why each choice was made
+Tasks 1 and 4 need Docker running. Their first check builds the image and takes about a minute.
+
+| Task | What | File and line | Time | Check |
+|---|---|---|---|---|
+| 1 | Run as a non-root user | `Dockerfile` 31 | 15 min | `make check-m1-t1` |
+| 2 | Keep secrets and junk out of the build | `.dockerignore` 2 | 5 min | `make check-m1-t2` |
+| 3 | Pin the base image | `Dockerfile` 1 | 10 min | `make check-m1-t3` |
+| 4 | Add the health check | `Dockerfile` 38 | 15 min | `make check-m1-t4` |
+| 5 | Add make image-size | `Makefile` 37 | 15 min | `make check-m1-t5` |
+
+All five at once: `make check-m1`. Without `make` (Windows): `python scripts/check.py m1-t1` or `m1`.
+A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
+
+Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
+
+## Your 5 tasks
+
+### Task 1: Run as a non-root user
+
+**Where:** `Dockerfile`, line 31
+
+**What to do:** Right now the container runs as root. At the TODO, replace `RUN mkdir /data` with one `RUN` that does four things:
+create a group `app` (gid 10001), create a user `app` (uid 10001) in that group, make the folder `/data`, and give
+`/data` to that user. Then add a `USER` line after `COPY app ./app`.
+
+**Hint:** The image is Alpine, so the commands are `addgroup -g ID NAME` and `adduser -u ID -G GROUP -H -D NAME`.
+Join commands with `&&` and end a line with `\` to continue on the next one. Use the numbers in `USER`, like
+`USER uid:gid`. If the check says it cannot write to /data, you forgot `chown`.
+
+**Check:** `make check-m1-t1`
+
+### Task 2: Keep secrets and junk out of the build
+
+**Where:** `.dockerignore`, line 2
+
+**What to do:** Docker sends the whole folder to the build, including `.env` with your settings and the full git history. Add
+entries above the `!` lines so that only the files the build needs get in.
+
+**Hint:** You can list `.env`, `.git`, `backups/` and `data/` one by one. There is also a one-character line that ignores
+everything; the `!` lines below then let the needed files back in. Which of the two is safer when somebody adds a
+new secret file next month?
+
+**Check:** `make check-m1-t2`
+
+### Task 3: Pin the base image
+
+**Where:** `Dockerfile`, line 1
+
+**What to do:** `python:3.12-alpine` changes every few weeks, so two builds can give two different images. Replace it with a tag
+that names the exact Python version and the exact Alpine version.
+
+**Hint:** See which version you have now: `docker run --rm python:3.12-alpine sh -c "python -V; cat /etc/alpine-release"`.
+The tag looks like `python:X.Y.Z-alpineA.B` (only the first two numbers of the Alpine version). All tags are on
+https://hub.docker.com/_/python/tags. For an even stronger pin, add `@sha256:...` after the tag.
+
+**Check:** `make check-m1-t3`
+
+### Task 4: Add the health check
+
+**Where:** `Dockerfile`, line 38
+
+**What to do:** Docker only knows that the process runs, not that the app answers. Add a `HEALTHCHECK` line that calls
+`http://127.0.0.1:8000/health` and fails if there is no answer.
+
+**Hint:** The form is `HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 CMD ["program", "argument"]`.
+There is no curl in this image, but there is Python: `python -c "import urllib.request; ..."`. `urlopen(...)` raises
+an error when the app is down or answers with an error, and then Python exits with code 1, which is what Docker
+needs.
+
+**Check:** `make check-m1-t4`
+
+### Task 5: Add make image-size
+
+**Where:** `Makefile`, line 37
+
+**What to do:** Add a target `image-size` that builds the image and prints its size in MB, for example
+`devils-advocate:local is 92 MB`.
+
+**Hint:** Copy the shape of the `build` target. The line under the target must start with a TAB, not spaces.
+`docker image inspect IMAGE:TAG --format '{{.Size}}'` prints the size in bytes. In a Makefile write `$$` where the
+shell needs `$`, for example `echo $$(( 5000000 / 1000000 )) MB`. Extra: fail when it is over 200 MB.
+
+**Check:** `make check-m1-t5`
+
+## Why it is built this way
+
+This covers your whole area, not only the 5 tasks. Read it before you present.
 
 - **Four stages (`builder`, `test`, `slim`, `runtime`).** `builder` installs dependencies into `/venv`. `test` adds
   pytest and ruff on top of it, so tests use exactly the dependency versions that ship. `slim` removes pip from the
@@ -42,7 +124,19 @@ Branch `member1-images`. Files: `Dockerfile`, `.dockerignore`, `Makefile`, `requ
   (`host.docker.internal`). Downloading 2 GB into someone's personal Ollama without asking is rude, so
   `LLM_AUTO_PULL` is `false` for this target only.
 
+## Everything in your area (finished version)
+
+| # | Task | Where | Result |
+|---|------|-------|--------|
+| 1 | Multi-stage Dockerfile, final image under 200 MB | `Dockerfile` | 4 stages; final image measured at **92 MB** |
+| 2 | Non-root user, read-only root filesystem | `Dockerfile` (`USER 10001:10001`), `make run` (`--read-only`) | Runs as uid 10001; only `/data` and `/tmp` are writable |
+| 3 | `.dockerignore`, pinned base image and dependencies | `.dockerignore`, `Dockerfile` `ARG PYTHON_IMAGE`, `requirements.txt` | Base pinned by tag and digest; every Python package pinned with `==` |
+| 4 | `HEALTHCHECK` that calls `/health` | `Dockerfile` | Container reports `healthy` about 20 s after start |
+| 5 | Makefile targets | `Makefile` | `build`, `run`, `test`, `clean`, `image-size` (plus `help`) |
+
 ## Commands to demonstrate
+
+These show the finished state, so some work only when your tasks are done.
 
 ```bash
 make help                       # list the targets
@@ -84,7 +178,7 @@ On Windows without `make`, run the `docker build` and `docker run` lines from th
    dependencies install from wheels (checked: the build has no compiler and succeeds). If a future dependency has no
    musl wheel, the options are to add a build stage with `gcc` or to move to a distroless Debian base.
 
-## Checklist before merging (do these by hand)
+## Check by hand when all members are merged
 
 - [ ] `make image-size` prints a size under 200 MB and exits 0.
 - [ ] `make test` ends with all tests `passed` and ruff prints `All checks passed!`.
@@ -96,3 +190,6 @@ On Windows without `make`, run the `docker build` and `docker run` lines from th
 - [ ] The `FROM` line has both a version tag and an `@sha256:` digest; `requirements.txt` has no line without `==`.
 - [ ] `docker build` with a file named `.env` in the folder: `docker run --rm devils-advocate:local ls -a /srv` does not show it.
 - [ ] `make clean` removes the images and the `devils-advocate-data` volume.
+
+Stuck for more than 20 minutes? Ask the team first. The finished version is in the branch `solution`:
+`git diff origin/main origin/solution -- Dockerfile` shows the answer. You must be able to explain every line you hand in.

@@ -1,27 +1,98 @@
 # Member 3: Pipeline
 
-Branch `member3-pipeline` (built on `member2-compose`).
-Files: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/smoke.sh`, `scripts/scan.sh`, `compose.smoke.yml`, `.trivyignore`.
+You own what GitHub does by itself: test every pull request, then publish the image.
 
-## What was built
+The project is finished except for 5 small pieces that you write yourself. Each one is marked in the code with
+`TODO(member3-taskT)`. Work in your own branch `member3-tasks`; the exact git steps are in
+[CONTRIBUTING.md](../CONTRIBUTING.md).
 
-| # | Task | Where | Result |
-|---|------|-------|--------|
-| 1 | Lint and unit tests on every pull request | `ci.yml` job `test` | ruff, then pytest |
-| 2 | Build and push to GHCR on merge to main | `release.yml` job `publish` | `ghcr.io/<owner>/<repo>` |
-| 3 | Git SHA tag, and semantic version tags on release | `release.yml` step `meta` | `<full sha>` and `latest`; release `v1.2.3` adds `1.2.3`, `1.2`, `1` |
-| 4 | Trivy, fail on critical | `scripts/scan.sh`, job `scan`, and again before the push | Exit 1 on any CRITICAL |
-| 5 | Smoke test | `scripts/smoke.sh`, job `smoke` | Compose up, `/health`, one debate against a mocked LLM, tear down |
+For each task: read it, change the file, **delete the TODO comment**, run the check, commit.
 
-## What was tested, and what was not
+Your files run on GitHub, not on your computer. The checks read the files; the real proof is your pull request,
+where the new steps run for the first time. YAML cares about spaces: line your step up with the steps above it.
 
-Run on a laptop and passed: ruff, unit tests, the full smoke test, the Trivy scan (0 HIGH, 0 CRITICAL on the day it
-ran), and the under-200 MB check.
+| Task | What | File and line | Time | Check |
+|---|---|---|---|---|
+| 1 | Lint step | `.github/workflows/ci.yml` 30 | 5 min | `make check-m3-t1` |
+| 2 | Unit-test step | `.github/workflows/ci.yml` 31 | 5 min | `make check-m3-t2` |
+| 3 | Tag the image with the git SHA | `.github/workflows/release.yml` 38 | 10 min | `make check-m3-t3` |
+| 4 | Trivy security scan | `.github/workflows/ci.yml` 45 | 10 min | `make check-m3-t4` |
+| 5 | Smoke test | `.github/workflows/ci.yml` 54 | 10 min | `make check-m3-t5` |
 
-**Not tested: the workflow files have never run on GitHub**, because the repository has no remote yet. That covers the
-workflow syntax as GitHub reads it, the push to GHCR, and the tags. The first pull request is the real test.
+All five at once: `make check-m3`. Without `make` (Windows): `python scripts/check.py m3-t1` or `m3`.
+A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
 
-## Why each choice was made
+Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
+
+## Your 5 tasks
+
+### Task 1: Lint step
+
+**Where:** `.github/workflows/ci.yml`, line 30
+
+**What to do:** In the job `test`, add a step that runs the linter. It finds unused imports and likely bugs without running the
+code.
+
+**Hint:** A step with a name looks like this:
+```yaml
+      - name: Say hello
+        run: echo hello
+```
+The command is in the TODO. Try it on your computer first: `pip install -r requirements-dev.txt`.
+
+**Check:** `make check-m3-t1`
+
+### Task 2: Unit-test step
+
+**Where:** `.github/workflows/ci.yml`, line 31
+
+**What to do:** In the same job, after the lint step, add a step that runs the unit tests. If one test fails, the pull request
+turns red.
+
+**Hint:** Same shape as task 1. Run `pytest` on your computer first, so you know what a green run looks like.
+
+**Check:** `make check-m3-t2`
+
+### Task 3: Tag the image with the git SHA
+
+**Where:** `.github/workflows/release.yml`, line 38
+
+**What to do:** When the team merges to main, the image is pushed as `latest` only. Add a line to the `tags:` list so it also gets
+the full git SHA. Then you can always tell which code an image contains.
+
+**Hint:** The line above it in the list, `type=raw,value=latest,...`, shows the form: `type=raw,value=` followed by the
+value. GitHub has the SHA in `${{ github.sha }}`. Do not put a comment inside the list.
+
+**Check:** `make check-m3-t3`
+
+### Task 4: Trivy security scan
+
+**Where:** `.github/workflows/ci.yml`, line 45
+
+**What to do:** The job `scan` builds the image and checks its size. Add a step that scans it with Trivy and fails if there is a
+critical vulnerability.
+
+**Hint:** The script `scripts/scan.sh` does the work; give it the name of the image that the job builds two steps earlier.
+Read the script to see which option makes it fail. On your computer:
+`docker build --target runtime -t devils-advocate:ci . && scripts/scan.sh devils-advocate:ci`.
+
+**Check:** `make check-m3-t4`
+
+### Task 5: Smoke test
+
+**Where:** `.github/workflows/ci.yml`, line 54
+
+**What to do:** In the job `smoke`, add a step that runs `scripts/smoke.sh`. It starts the whole stack with a fake model, calls
+`/health`, plays one debate and stops everything.
+
+**Hint:** One `run:` line. Try the script on your computer first (on Windows, in Git Bash: `PYTHON=python scripts/smoke.sh`).
+It must end with `SMOKE TEST PASSED`.
+
+**Check:** `make check-m3-t5`
+
+## Why it is built this way
+
+This covers your whole area, not only the 5 tasks. Read it before you present.
 
 - **The logic lives in scripts; the workflows only call them.** You can run `scripts/smoke.sh` on a laptop and get the
   same result as CI. Debugging by pushing commits is slow.
@@ -38,7 +109,19 @@ workflow syntax as GitHub reads it, the push to GHCR, and the tags. The first pu
   automatic `GITHUB_TOKEN`, so there is no secret to create or leak.
 - **Deploy by SHA, not `latest`.** A SHA always names the same build, which is what makes a rollback meaningful.
 
+## Everything in your area (finished version)
+
+| # | Task | Where | Result |
+|---|------|-------|--------|
+| 1 | Lint and unit tests on every pull request | `ci.yml` job `test` | ruff, then pytest |
+| 2 | Build and push to GHCR on merge to main | `release.yml` job `publish` | `ghcr.io/<owner>/<repo>` |
+| 3 | Git SHA tag, and semantic version tags on release | `release.yml` step `meta` | `<full sha>` and `latest`; release `v1.2.3` adds `1.2.3`, `1.2`, `1` |
+| 4 | Trivy, fail on critical | `scripts/scan.sh`, job `scan`, and again before the push | Exit 1 on any CRITICAL |
+| 5 | Smoke test | `scripts/smoke.sh`, job `smoke` | Compose up, `/health`, one debate against a mocked LLM, tear down |
+
 ## Commands to demonstrate
+
+These show the finished state, so some work only when your tasks are done.
 
 ```bash
 ruff check . && pytest                      # what job "test" runs (pip install -r requirements-dev.txt first)
@@ -67,7 +150,14 @@ On Windows Git Bash use `PYTHON=python scripts/smoke.sh`.
 5. **How do you find which code is running in production?**
    The image tag is the git SHA. `docker compose ps` on the host shows it, and `git show <sha>` shows the code.
 
-## Checklist before merging (do these by hand)
+## What was tested on the finished version, and what was not
+
+Run on a laptop and passed: ruff, unit tests, the full smoke test, the Trivy scan (0 HIGH, 0 CRITICAL on the day it
+ran), and the under-200 MB check.
+
+The workflow files themselves can only be proven on GitHub: look at the Actions tab for the latest runs.
+
+## Check by hand when all members are merged
 
 - [ ] The pull request shows three green jobs: test, scan, smoke.
 - [ ] Break a test on purpose in a scratch branch: the pull request turns red. Then do the same with a lint error.
@@ -77,3 +167,6 @@ On Windows Git Bash use `PYTHON=python scripts/smoke.sh`.
 - [ ] `docker pull ghcr.io/<owner>/<repo>:<sha>` works from another machine (make the package public or log in).
 - [ ] Settings, Branches: protect `main` and require the three jobs, so a red pull request cannot be merged.
 - [ ] `scripts/smoke.sh` on your own machine ends with `SMOKE TEST PASSED` and leaves no `da-smoke` containers.
+
+Stuck for more than 20 minutes? Ask the team first. The finished version is in the branch `solution`:
+`git diff origin/main origin/solution -- .github/workflows/ci.yml` shows the answer. You must be able to explain every line you hand in.

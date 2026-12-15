@@ -57,22 +57,30 @@ Both are off by default.
 Use both: `docker compose --profile proxy --profile monitoring up -d`. Change `GRAFANA_ADMIN_PASSWORD` in `.env`
 before the first start of Grafana. On a server with the proxy, also set `APP_BIND=127.0.0.1` and `TRUST_PROXY=true`.
 
-## Who owns what
+## Team work
 
-| Member | Area | Branch | Main files | Guide |
-|--------|------|--------|------------|-------|
-| 1 | Images | `member1-images` | `Dockerfile`, `.dockerignore`, `Makefile` | [docs/member1.md](docs/member1.md) |
-| 2 | Compose and configuration | `member2-compose` | `docker-compose.yml`, `.env.example`, `app/config.py` | [docs/member2.md](docs/member2.md) |
-| 3 | Pipeline | `member3-pipeline` | `.github/workflows/`, `scripts/smoke.sh`, `scripts/scan.sh` | [docs/member3.md](docs/member3.md) |
-| 4 | Deployment | `member4-deploy` | `scripts/deploy.sh`, `rollback.sh`, `backup.sh`, `restore.sh`, `ansible/`, `deploy/Caddyfile` | [docs/member4.md](docs/member4.md) |
-| 5 | Monitoring and reliability | `member5-monitoring` | `app/observability.py`, `monitoring/`, `loadtest/` | [docs/member5.md](docs/member5.md) |
+The app is finished. Each member still writes 5 small pieces, marked `TODO(memberN-taskT)` in the code. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md), then open your guide.
 
-Each guide explains what was built and why, how to demonstrate it, five likely teacher questions with answers, and
-a checklist to do by hand before merging.
+| Member | Area | Files with your tasks | Guide |
+|--------|------|-----------------------|-------|
+| 1 | Images | `Dockerfile`, `.dockerignore`, `Makefile` | [docs/member1.md](docs/member1.md) |
+| 2 | Compose and configuration | `docker-compose.yml`, `.env.example` | [docs/member2.md](docs/member2.md) |
+| 3 | Pipeline | `.github/workflows/ci.yml`, `.github/workflows/release.yml` | [docs/member3.md](docs/member3.md) |
+| 4 | Deployment | `scripts/deploy.sh`, `scripts/rollback.sh`, `ansible/playbook.yml`, `deploy/Caddyfile` | [docs/member4.md](docs/member4.md) |
+| 5 | Monitoring and reliability | `app/observability.py`, `monitoring/prometheus/`, `loadtest/` | [docs/member5.md](docs/member5.md) |
 
-**Merge order:** 1, then 2, then 3, 4 and 5 in any order. Branch 2 is built on 1, and branches 3, 4 and 5 are built on
-2, because compose needs the Dockerfile and the rest needs compose. Use a merge commit, not squash, or the later
-branches will show conflicts.
+Check your work with `make check-m2-t1` (one task) or `make check-m2` (one member), or without make:
+`python scripts/check.py m2-t1`. Every pull request shows the same checks.
+
+| Branch | What it is |
+|--------|------------|
+| `main` | Runs, but the 25 pieces are missing |
+| `solution` | Everything finished: the backup and the answer key |
+
+On `main`, `docker compose up` works from the start. Until the tasks are merged, these do not: the `proxy` and
+`monitoring` profiles (member 2, task 5, and for `proxy` also member 1, task 4), keeping the history after
+`docker compose down` (member 2, task 2), and deploying (members 1 and 4).
 
 ## How it works
 
