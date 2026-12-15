@@ -364,7 +364,8 @@ def m4_t1():
         need(r.returncode == 0, f"deploy.sh fails: {last_line(r)}")
         for args in ((), ("deploy@host.example",)):
             r, calls = deploy(*args)
-            need(r.returncode != 0 and not calls, f"with {len(args)} argument(s) it must stop with a usage message")
+            usage = r.returncode != 0 and not calls and b"unbound variable" not in r.stderr
+            need(usage, f"with {len(args)} argument(s) it must stop with a message that says how to use it")
     return "host and tag come from the arguments, and it stops if one is missing"
 
 

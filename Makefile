@@ -12,7 +12,7 @@ LLM_AUTO_PULL ?= false
 # Task checks. On Windows without make: python scripts/check.py m2-t1
 PYTHON ?= $(shell command -v python3 || command -v python)
 
-.PHONY: help build run test clean image-size check-all
+.PHONY: help build run test clean image-size
 .DEFAULT_GOAL := help
 
 help: ## List targets
