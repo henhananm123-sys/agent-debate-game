@@ -378,7 +378,7 @@ Every error has the same shape: `{"detail": "debate is waiting for: reply"}`
 ### Whose turn is it?
 
 The app decides, not the browser. It counts the saved messages, so nobody can skip a round or answer twice. That is
-where error `409` comes from.
+where error `409` comes from. After the verdict, the debate is `done` and cannot change.
 
 ```mermaid
 stateDiagram-v2
