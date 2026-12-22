@@ -12,11 +12,11 @@ All your checks except tasks 3 and 6 need Docker running, but they only read the
 
 | Task | What | File and line | Time | Check |
 |---|---|---|---|---|
-| 1 | Private network | `docker-compose.yml` 33, 50, 79, 97 | 10 min | `make check-m2-t1` |
-| 2 | Named volumes | `docker-compose.yml` 49, 96, 175 | 10 min | `make check-m2-t2` |
+| 1 | Private network | `docker-compose.yml` 24, 53, 70, 99, 117 | 10 min | `make check-m2-t1` |
+| 2 | Named volumes | `docker-compose.yml` 69, 116, 165 | 10 min | `make check-m2-t2` |
 | 3 | Document every setting | `.env.example` 6 | 20 min | `make check-m2-t3` |
-| 4 | Restart policy and memory limits | `docker-compose.yml` 14, 89 | 10 min | `make check-m2-t4` |
-| 5 | Profiles for the optional services | `docker-compose.yml` 111, 141, 153 | 5 min | `make check-m2-t5` |
+| 4 | Restart policy and memory limits | `docker-compose.yml` 36, 109 | 10 min | `make check-m2-t4` |
+| 5 | Profiles for the optional services | `docker-compose.yml` 131, 143 | 5 min | `make check-m2-t5` |
 | 6 | Let Prometheus collect from the backend | `monitoring/prometheus/prometheus.yml` 9 | 5 min | `make check-m2-t6` |
 
 All six at once: `make check-m2`. Without `make` (Windows): `python scripts/check.py m2-t1` or `m2`.
@@ -28,7 +28,7 @@ Line numbers are for `main` before anyone changed it. If they moved, search for 
 
 ### Task 1: Private network
 
-**Where:** `docker-compose.yml`, line 33; `docker-compose.yml`, line 50; `docker-compose.yml`, line 79; `docker-compose.yml`, line 97
+**Where:** `docker-compose.yml`, line 24; `docker-compose.yml`, line 53; `docker-compose.yml`, line 70; `docker-compose.yml`, line 99; `docker-compose.yml`, line 117
 
 **What to do:** Five spots in the same file. Put `frontend`, `backend`, `db`, `gateway` and `ollama` on the network `private`, which is already
 declared at the bottom. Then delete the `ports:` of `ollama` (two lines), so nobody outside can use the model.
@@ -40,7 +40,7 @@ one go: a service that is left out cannot find the others any more.
 
 ### Task 2: Named volumes
 
-**Where:** `docker-compose.yml`, line 49; `docker-compose.yml`, line 96; `docker-compose.yml`, line 175
+**Where:** `docker-compose.yml`, line 69; `docker-compose.yml`, line 116; `docker-compose.yml`, line 165
 
 **What to do:** Without volumes, the debate history and the 2 GB model are lost whenever the containers are replaced. Mount
 `app_data` at `/var/lib/postgresql` in `db`, mount `ollama_models` at `/root/.ollama` in `ollama`, and declare both names in
@@ -66,7 +66,7 @@ this file is public.
 
 ### Task 4: Restart policy and memory limits
 
-**Where:** `docker-compose.yml`, line 14; `docker-compose.yml`, line 89
+**Where:** `docker-compose.yml`, line 36; `docker-compose.yml`, line 109
 
 **What to do:** Two spots in the same file. Give `backend` and `ollama` the restart policy `unless-stopped` and a `mem_limit`, so they
 come back after a reboot and cannot use up all the memory.
@@ -78,7 +78,7 @@ default, the way `cpus:` does right there: `BACKEND_MEM_LIMIT` with 256m, `OLLAM
 
 ### Task 5: Profiles for the optional services
 
-**Where:** `docker-compose.yml`, line 111; `docker-compose.yml`, line 141; `docker-compose.yml`, line 153
+**Where:** `docker-compose.yml`, line 131; `docker-compose.yml`, line 143
 
 **What to do:** `prometheus` and `grafana` have the placeholder profile `todo`. Replace it: both belong to `monitoring`. Two
 spots, same file.

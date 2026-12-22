@@ -16,8 +16,8 @@ where the new steps run for the first time. YAML cares about spaces: line your s
 | 1 | Lint step | `.github/workflows/ci.yml` 30 | 5 min | `make check-m3-t1` |
 | 2 | Unit-test step | `.github/workflows/ci.yml` 31 | 5 min | `make check-m3-t2` |
 | 3 | Tag the image with the git SHA | `.github/workflows/release.yml` 38 | 10 min | `make check-m3-t3` |
-| 4 | Trivy security scan | `.github/workflows/ci.yml` 45 | 10 min | `make check-m3-t4` |
-| 5 | Smoke test | `.github/workflows/ci.yml` 54 | 10 min | `make check-m3-t5` |
+| 4 | Trivy security scan | `.github/workflows/ci.yml` 49 | 10 min | `make check-m3-t4` |
+| 5 | Smoke test | `.github/workflows/ci.yml` 58 | 10 min | `make check-m3-t5` |
 | 6 | Request ID in the logs | `app/observability.py` 52 | 5 min | `make check-m3-t6` |
 | 7 | Count completed debates | `app/observability.py` 32 | 10 min | `make check-m3-t7` |
 
@@ -69,7 +69,7 @@ value. GitHub has the SHA in `${{ github.sha }}`. Do not put a comment inside th
 
 ### Task 4: Trivy security scan
 
-**Where:** `.github/workflows/ci.yml`, line 45
+**Where:** `.github/workflows/ci.yml`, line 49
 
 **What to do:** The job `scan` builds two images, backend and frontend, and checks their size. Add a step that scans both with Trivy and fails if there is a
 critical vulnerability.
@@ -82,7 +82,7 @@ Read the script to see which option makes it fail. On your computer:
 
 ### Task 5: Smoke test
 
-**Where:** `.github/workflows/ci.yml`, line 54
+**Where:** `.github/workflows/ci.yml`, line 58
 
 **What to do:** In the job `smoke`, add a step that runs `scripts/smoke.sh`. It starts the whole stack with a fake model, calls
 `/health`, plays one debate and stops everything.
