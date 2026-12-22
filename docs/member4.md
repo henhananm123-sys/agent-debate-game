@@ -18,7 +18,7 @@ model, so do it when your computer is not busy.
 | 2 | Switch the firewall on | `ansible/playbook.yml` 130 | 15 min | `make check-m4-t2` |
 | 3 | Finish rollback.sh | `scripts/rollback.sh` 24 | 10 min | `make check-m4-t3` |
 | 4 | Backup every night | `ansible/playbook.yml` 137 | 5 min | `make check-m4-t4` |
-| 5 | Site address for HTTPS | `deploy/Caddyfile` 5 | 5 min | `make check-m4-t5` |
+| 5 | Site address for HTTPS | `deploy/nginx/site.conf.template` 7 | 5 min | `make check-m4-t5` |
 | 6 | Load test | `loadtest/debate.js` 12; `loadtest/RESULTS.md` 53 | 20 min | `make check-m4-t6` |
 
 All six at once: `make check-m4`. Without `make` (Windows): `python scripts/check.py m4-t1` or `m4`.
@@ -79,13 +79,13 @@ for every minute of that hour. Choose an hour from 0 to 5.
 
 ### Task 5: Site address for HTTPS
 
-**Where:** `deploy/Caddyfile`, line 5
+**Where:** `deploy/nginx/site.conf.template`, line 7
 
-**What to do:** Caddy now serves plain HTTP on port 80 for any name. Replace `:80` with the domain from the settings. As soon as
-Caddy knows a domain, it gets the certificate by itself.
+**What to do:** `server_name` is the name of our site, and it is still the placeholder `todo.invalid`. Replace it with the domain
+from the settings. nginx asks Let's Encrypt for a certificate for exactly this name, so without it there is no valid HTTPS.
 
-**Hint:** In a Caddyfile, `{$NAME:default}` reads an environment variable, with a default after the colon. The variable is
-`DOMAIN` and the default is `localhost`. Keep the space and the `{` at the end of the line.
+**Hint:** The file is a template: when the container starts, `${NAME}` is replaced by the environment variable `NAME`. The
+variable is `DOMAIN`. Keep the `;` at the end of the line.
 
 **Check:** `make check-m4-t5`
 
@@ -121,12 +121,15 @@ members: read [monitoring.md](monitoring.md) too. How the app itself works is in
   rollback target. Rollback goes through `deploy.sh`, so there is one code path to trust.
 - **Rollback does not touch the database.** Schema changes are only `CREATE TABLE IF NOT EXISTS`, so old code can read
   new data. If that changes, take a backup before deploying.
-- **SQLite's backup API, not `cp`.** The database runs in WAL mode: recent writes can sit in a second file, so copying
-  only the `.db` can lose data or give a corrupt copy.
-- **Restore keeps the replaced database** as `debates.db.before-restore`, and checks the backup before swapping.
+- **`pg_dump`, not a copy of the files.** The files of a running database change all the time, so a plain copy can be
+  corrupt. `pg_dump` sees everything as it was at one moment, while people keep playing.
+- **Restore saves the current data first**, as a normal backup, and checks the backup before it starts. It loads
+  everything in one transaction: all of it, or nothing changes.
 - **Docker goes around ufw.** Docker writes its own iptables rules, so a published port is reachable even if ufw denies
-  it. That is why the playbook sets `APP_BIND=127.0.0.1`: only Caddy's 80 and 443 face the internet.
-- **`TRUST_PROXY=true` behind Caddy only.** Otherwise every visitor shares Caddy's IP in the rate limit. Without a
+  it. That is why the playbook sets `APP_BIND=127.0.0.1`: only nginx's 80 and 443 face the internet.
+- **nginx sends every word on at once** (`proxy_buffering off`). By default it collects an answer first, and the live
+  objections would arrive in one block.
+- **`TRUST_PROXY=true` behind nginx only.** Otherwise every visitor shares nginx's IP in the rate limit. Without a
   proxy it must stay false, or anyone could fake the `X-Forwarded-For` header.
 - **The `deploy` user has no sudo**, but membership of the `docker` group is close to root access. Protect its key.
 
@@ -137,8 +140,8 @@ members: read [monitoring.md](monitoring.md) too. How the app itself works is in
 | 1 | Deploy a given tag to any Linux host over SSH | `scripts/deploy.sh` | Copies config, pulls the tag, restarts, waits for healthy, puts the old tag back if it fails |
 | 2 | Prepare a fresh host | `ansible/playbook.yml` | Docker, ufw firewall, `deploy` user, first `.env`, nightly backup cron |
 | 3 | Return to the previous tag | `scripts/rollback.sh` | Reads the recorded previous tag and deploys it again |
-| 4 | Nightly backup and tested restore | `scripts/backup.sh`, `scripts/restore.sh` | Online SQLite backup, integrity check, 14 days kept |
-| 5 | HTTPS with automatic certificates | `deploy/Caddyfile`, profile `proxy` | Caddy gets and renews the certificate for `DOMAIN` |
+| 4 | Nightly backup and tested restore | `scripts/backup.sh`, `scripts/restore.sh` | `pg_dump` while the app runs, completeness check, 14 days kept |
+| 5 | HTTPS with automatic certificates | `deploy/nginx/`, profile `proxy` | nginx gets and renews the certificate for `DOMAIN` |
 
 ## Commands to demonstrate
 
@@ -157,7 +160,7 @@ scripts/rollback.sh deploy@HOST
 
 # backup and restore (from the folder with docker-compose.yml)
 scripts/backup.sh
-scripts/restore.sh backups/debates-<time>.db.gz --yes
+scripts/restore.sh backups/debates-<time>.sql.gz --yes
 
 # HTTPS on your own machine
 docker compose --profile proxy up -d
@@ -172,14 +175,15 @@ If the GHCR package is private, log in once on the host: `docker login ghcr.io`,
    The script waits up to 120 s for healthy. If that fails it prints the app's logs, restores the previous tag in
    `.env`, starts it, and exits 1. There is a short outage during the attempt, because one container replaces another.
 2. **How would you get zero downtime?**
-   Run two app containers behind Caddy and replace them one at a time. SQLite and the in-memory rate limit assume one
-   app process, so both would have to change first. For this project a few seconds of restart is acceptable.
-3. **How does Caddy get a certificate without any configuration?**
-   It speaks the ACME protocol with Let's Encrypt: it proves control of the domain by answering a challenge on port 80
-   or 443, stores the certificate in the `caddy_data` volume and renews it before it expires.
+   Run two app containers behind nginx and replace them one at a time. PostgreSQL is ready for that. The rate limit and
+   the "this debate is busy" note are kept in the memory of one app, so they would have to move first. For this project a few seconds of restart is acceptable.
+3. **How does nginx get a certificate by itself?**
+   Its ACME module talks to Let's Encrypt (`deploy/nginx/certificate.sh` switches it on): it proves control of the domain by answering a challenge on port 80,
+   stores the certificate in the `nginx_certificates` volume and renews it before it expires. For `localhost` that is
+   not possible, so the same script makes a self-signed certificate, and the browser warns.
 4. **How do you know the backup works?**
-   By restoring it: the test deleted every debate and brought them back. Also, each backup is integrity-checked when
-   made. The remaining weakness is that backups sit on the same disk; copy them to another machine.
+   By restoring it: the test changed the data and brought the old state back. Also, each backup is checked for
+   completeness when made. The remaining weakness is that backups sit on the same disk; copy them to another machine.
 5. **Why Ansible and not a shell script?**
    Each task describes a desired state, so running it again is safe: the second run changed 0 things. A shell script
    would need a hand-written "is it already done?" check for every step.
@@ -190,10 +194,12 @@ If the GHCR package is private, log in once on the host: `docker login ghcr.io`,
 |--------|-----|
 | Deploy v1, deploy v2, rollback to v1 | Over real SSH into a container running sshd, pulling from a local registry |
 | Image that crashes on start, tag that does not exist | Both: exit 1, and the previous version was running again |
-| Backup, delete all rows, restore | 5 debates backed up, 0 left, 5 restored |
+| Backup, add debates, restore | 1 debate backed up, 3 in the database, 1 after the restore; the 3 were saved first |
 | Restore from a damaged file, restore without `--yes` | Refused, database unchanged |
+| Database stopped while the app runs | A clear error message; works again by itself after the database is back |
 | Ansible playbook | Run twice in an Ubuntu 24.04 container with systemd: first 14 changes, second 0 |
-| Caddy on `localhost` | HTTPS answers, HTTP redirects, `/metrics` is 404, tokens still stream one by one |
+| nginx on `localhost` | HTTPS answers, HTTP redirects, `/metrics` is 404, tokens still stream one by one |
+| Automatic certificate | With Pebble, the test server of Let's Encrypt: nginx got the certificate by itself |
 
 | **Not tested: you must do this** | Why |
 |--------|-----|

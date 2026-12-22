@@ -228,18 +228,19 @@ def m1_t5():
 def m2_t1():
     """Private network"""
     services = compose()["services"]
-    for name in ("app", "ollama"):
+    for name in ("app", "db", "gateway", "ollama"):
         nets = list(services[name].get("networks") or {})
         need(nets == ["private"], f"{name} is on network '{', '.join(nets)}', it must be on 'private'")
-    need(not services["ollama"].get("ports"), "ollama still publishes a port to the host")
+    for name in ("db", "gateway", "ollama"):
+        need(not services[name].get("ports"), f"{name} publishes a port to the host, so people outside can reach it")
     need(services["app"].get("ports"), "app must keep its port, or nobody can open the page")
-    return "app and ollama are on 'private', only app has a port"
+    return "all four services are on 'private', only app has a port"
 
 
 def m2_t2():
     """Named volumes"""
     cfg = compose()
-    for name, target, volume in (("app", "/data", "app_data"), ("ollama", "/root/.ollama", "ollama_models")):
+    for name, target, volume in (("db", "/var/lib/postgresql", "app_data"), ("ollama", "/root/.ollama", "ollama_models")):
         mounts = [v for v in cfg["services"][name].get("volumes", []) if v["target"] == target]
         need(mounts, f"{name} has no volume mounted at {target}")
         need(mounts[0]["type"] == "volume", f"{name}: {target} must be a named volume, not a folder")
@@ -283,12 +284,13 @@ def m2_t4():
 def m2_t5():
     """Profiles"""
     services = compose()["services"]
-    for name, profile in (("caddy", "proxy"), ("prometheus", "monitoring"), ("grafana", "monitoring")):
+    for name, profile in (("nginx", "proxy"), ("prometheus", "monitoring"), ("grafana", "monitoring")):
         got = services[name].get("profiles") or []
         need(got == [profile], f"{name} has profile '{', '.join(got) or 'none'}', it must be '{profile}'")
     default = sorted(n for n, s in services.items() if not s.get("profiles"))
-    need(default == ["app", "ollama"], f"a normal start has {', '.join(default)}, it must be only app and ollama")
-    return "caddy is in 'proxy', prometheus and grafana are in 'monitoring'"
+    need(default == ["app", "db", "gateway", "ollama"],
+         f"a normal start has {', '.join(default)}, it must be only app, db, gateway and ollama")
+    return "nginx is in 'proxy', prometheus and grafana are in 'monitoring'"
 
 
 # ---------------------------------------------------------------- member 3: pipeline
@@ -415,14 +417,18 @@ def m4_t4():
 
 
 def m4_t5():
-    """Site address in the Caddyfile"""
+    """Site address in the nginx config"""
     docker_needed()
-    r = run(["docker", "run", "--rm", "-i", "-e", "DOMAIN=check.example.com", "caddy:2.11.9-alpine",
-             "caddy", "adapt", "--adapter", "caddyfile", "--config", "-"], input=read("deploy/Caddyfile").encode(), timeout=300)
-    need(r.returncode == 0, f"Caddy cannot read the file: {last_line(r)}")
-    hosts = re.findall(r'"host":\s*\[([^\]]*)\]', r.stdout.decode())
-    need(any("check.example.com" in h for h in hosts), "the site address does not use the DOMAIN variable, so there is no HTTPS")
-    return "Caddy serves whatever DOMAIN is set to, with HTTPS"
+    # Fill in the template the way the real container does, then let nginx read the result.
+    script = ("cat > /tmp/t && envsubst '$DOMAIN' < /tmp/t > /etc/nginx/conf.d/default.conf"
+              " && touch /etc/nginx/certificate.conf && sed -i 's/listen 443 ssl/listen 443/' /etc/nginx/conf.d/default.conf"
+              " && nginx -T")
+    r = run(["docker", "run", "--rm", "-i", "-e", "DOMAIN=check.example.com", "--entrypoint", "sh",
+             "nginx:1.31.11-alpine", "-c", script], input=read("deploy/nginx/site.conf.template").encode(), timeout=300)
+    need(r.returncode == 0, f"nginx cannot read the file: {last_line(r)}")
+    names = re.findall(r"^\s*server_name\s+([^;]*);", r.stdout.decode(), re.M)
+    need("check.example.com" in names, "server_name does not use the DOMAIN variable, so nginx gets no certificate for your domain")
+    return "nginx serves whatever DOMAIN is set to, with HTTPS"
 
 
 # ---------------------------------------------------------------- monitoring: shared by all four members
@@ -544,7 +550,7 @@ FILES = {  # where the TODO marker of each task is
     "m4-t2": [PLAYBOOK],
     "m4-t3": ["scripts/rollback.sh"],
     "m4-t4": [PLAYBOOK],
-    "m4-t5": ["deploy/Caddyfile"],
+    "m4-t5": ["deploy/nginx/site.conf.template"],
     "m4-t6": ["loadtest/debate.js", "loadtest/RESULTS.md"],
 }
 

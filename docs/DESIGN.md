@@ -21,9 +21,9 @@ gives your defense a score out of 40.**
 | Question | Answer |
 |---|---|
 | What is it for? | To find the weak points of a decision before you make it |
-| What runs? | Two containers: **app** (web page and rules) and **ollama** (the AI model) |
+| What runs? | Four containers: **app** (web page and rules), **db** (the database), **gateway** (the queue for the AI) and **ollama** (the AI model) |
 | Does it cost money? | No. The AI runs on our own computer, without an account or a key |
-| Where is the data? | In one SQLite file that stays when the containers are replaced |
+| Where is the data? | In a PostgreSQL database. It stays when the containers are replaced |
 | How does new code get out? | GitHub tests it, builds an image, and a script puts it on the server |
 | How do we know it works? | Health checks, logs, a dashboard and an alert |
 
@@ -112,21 +112,31 @@ Screens 1 to 3 are at the top of this page. These are the other two:
 
 ## Containers diagram
 
-![Containers: the browser talks to the app, the app talks to ollama. Caddy, prometheus and grafana are optional](pictures/containers.svg)
+![Containers: the browser talks to the app. The app saves in db and asks ollama through the gateway. Nginx, prometheus and grafana are optional](pictures/containers.svg)
 
-**Read it like this:** the browser talks only to **app**. The app asks **ollama** for every AI answer. Nobody outside
-can reach ollama. The two green boxes stay when a container is replaced.
+**Read it like this:** the browser talks only to **app**. From there, two lines start:
+
+- **Data, down:** app → **db** → `app_data`. The app never touches the files, it asks the database.
+- **AI, right:** app → **gateway** → **ollama**. The gateway lets the questions through one by one.
+
+Nobody outside can reach db, gateway or ollama. The two green boxes at the bottom stay when a container is replaced.
 
 | Container | Its job | Open to the outside | Saved in | Limits |
 |---|---|---|---|---|
-| 🟦 **app** | Web page, API, rules, database | Port 8000 | `app_data` | 256 MB, 1 CPU |
+| 🟦 **app** | Web page, API, rules | Port 8000 | Nothing | 256 MB, 1 CPU |
+| 🟩 **db** | PostgreSQL: saves and finds the debates | Nothing | `app_data` | 256 MB, 0.5 CPU |
+| 🟪 **gateway** | Queue in front of the AI, keeps the AI key | Nothing | Nothing | 128 MB, 0.5 CPU |
 | 🟪 **ollama** | Runs the AI model | Nothing | `ollama_models` | 4 GB, 2 CPUs |
-| ⬜ caddy | HTTPS in front of the app | Ports 80 and 443 | `caddy_data`, `caddy_config` | 128 MB, 0.5 CPU |
+| ⬜ nginx | HTTPS in front of the app | Ports 80 and 443 | `nginx_certificates` | 128 MB, 0.5 CPU |
 | ⬜ prometheus | Collects numbers, checks the alert | Nothing | `prometheus_data` | 512 MB, 0.5 CPU |
 | ⬜ grafana | Shows the dashboard | Port 3000, only on the server itself | `grafana_data` | 512 MB, 0.5 CPU |
 
-**Why two containers and not one?** The AI model needs much more memory than the app, and each can be restarted or
-replaced alone. To use another AI, we change the setting `LLM_BASE_URL`, not the code.
+**Why four containers and not one?** Each has one job, its own memory limit, and can be restarted or replaced alone.
+
+| Without it | With it |
+|---|---|
+| **No db:** the app writes a file itself, so only one app can use the data | Many apps could use the same data, and a backup is safe while people play |
+| **No gateway:** every question goes to the AI at once, and the app must know the AI key | One queue, one place for the key. For another AI we change `LLM_BASE_URL`, not the code |
 
 ## Detail design of each part
 
@@ -135,13 +145,13 @@ Every part is explained the same way: what goes in, what comes out, what it does
 | Part | In one sentence | Code | Who explains it |
 |---|---|---|---|
 | [A. The API](#a-the-api) | How the page talks to the app | `app/main.py` | Everybody |
-| [B. AI opponent and judge](#b-ai-opponent-and-judge) | One model, two roles | `app/prompts.py`, `app/judge.py`, `app/llm.py` | Everybody |
+| [B. AI opponent, judge and gateway](#b-ai-opponent-judge-and-gateway) | One model, two roles, one queue | `app/prompts.py`, `app/judge.py`, `app/llm.py`, `app/gateway.py` | Everybody |
 | [C. Safety](#c-safety) | Dangerous topics are not a game | `app/safety.py` | Everybody |
-| [D. Database](#d-database) | Two tables in one file | `app/db.py` | Everybody |
+| [D. Database](#d-database) | Two tables in PostgreSQL | `app/db.py` | Everybody |
 | [E. Image](#e-image) | The app packed into a box | `Dockerfile`, `.dockerignore`, `Makefile` | Member 1 |
 | [F. Compose and settings](#f-compose-and-settings) | Start everything with one command | `docker-compose.yml`, `.env.example`, `app/config.py` | Member 2 |
 | [G. Pipeline](#g-pipeline) | GitHub tests every change | `.github/workflows/`, `scripts/smoke.sh`, `scripts/scan.sh` | Member 3 |
-| [H. Deployment](#h-deployment) | Put it on a server, and go back if it breaks | `scripts/`, `ansible/`, `deploy/Caddyfile` | Member 4 |
+| [H. Deployment](#h-deployment) | Put it on a server, and go back if it breaks | `scripts/`, `ansible/`, `deploy/nginx/` | Member 4 |
 | [I. Monitoring](#i-monitoring) | See if it works | `app/observability.py`, `monitoring/`, `loadtest/` | Shared by all four |
 
 ---
@@ -318,7 +328,7 @@ These only read. They have no request body.
 | `GET /api/leaderboard` | The best 10 debates | Read, highest total first | |
 | `GET /api/personas` | The three opponents | Return the fixed list | |
 | `GET /health` | Is the app running, is the AI ready? | Return the status | |
-| `GET /metrics` | Numbers for Prometheus, as text | Return the counters | From outside, Caddy answers `404` |
+| `GET /metrics` | Numbers for Prometheus, as text | Return the counters | From outside, nginx answers `404` |
 
 <details>
 <summary><b>Show example responses of these addresses</b></summary>
@@ -370,7 +380,7 @@ Every error has the same shape: `{"detail": "debate is waiting for: reply"}`
 | `409` | Not now | Sending a defense before the objection |
 | `422` | Your input is wrong | An empty decision, or an opponent that does not exist. `detail` is a list of reasons |
 | `429` | Too fast | More than 60 calls per minute from one address. `Retry-After` says how many seconds to wait |
-| `502` | The AI failed | No answer, or a wrong answer twice |
+| `502` | The AI failed | No answer, a wrong answer twice, or the queue is full |
 | `503` | The AI is not ready yet | The model is still downloading |
 
 `429` can happen on every `/api/` address, and `422` on calls 1 and 3.
@@ -398,18 +408,23 @@ stateDiagram-v2
 sequenceDiagram
     actor U as Browser
     participant A as app
-    participant D as SQLite
+    participant D as db
+    participant G as gateway
     participant O as ollama
     U->>A: 1. POST /api/debates
     A->>A: keyword safety check
-    A->>O: "Is this dangerous? YES or NO"
-    O-->>A: NO
+    A->>G: "Is this dangerous? YES or NO"
+    G->>O: when it is its turn
+    O-->>G: NO
+    G-->>A: NO
     A->>D: save the debate
     A-->>U: id
     loop 3 rounds
         U->>A: 2. POST /api/debates/{id}/objection
-        A->>O: role, decision and messages so far
-        O-->>A: words, one by one
+        A->>G: role, decision and messages so far
+        G->>O: when it is its turn
+        O-->>G: words, one by one
+        G-->>A: the same words, live
         A-->>U: the same words, live
         A->>D: save the objection
         U->>A: 3. POST /api/debates/{id}/reply
@@ -417,8 +432,10 @@ sequenceDiagram
         A->>D: save the defense
     end
     U->>A: 4. POST /api/debates/{id}/verdict
-    A->>O: the whole debate, "score this as JSON"
-    O-->>A: JSON
+    A->>G: the whole debate, "score this as JSON"
+    G->>O: when it is its turn
+    O-->>G: JSON
+    G-->>A: JSON
     A->>A: check the JSON, add up the total
     A->>D: save the verdict
     A-->>U: scorecard
@@ -428,7 +445,7 @@ sequenceDiagram
 
 ---
 
-## B. AI opponent and judge
+## B. AI opponent, judge and gateway
 
 **It is the same AI model with two different instructions.**
 
@@ -447,6 +464,15 @@ Three things worth knowing:
   every 3 seconds until it is ready.
 - **The AI answers one question at a time.** More users means more waiting. On a laptop, about 2 debates at the same
   time work well.
+
+**The gateway** stands between the app and the AI, like one counter with one waiting line:
+
+| | |
+|---|---|
+| **In** | A question from the app: `POST /v1/chat/completions` |
+| **Out** | The answer of the AI, passed on word by word |
+| **What it does** | Lets one question through at a time, first come, first served. Up to 20 wait. Adds the AI key, if there is one |
+| **What can go wrong** | The queue is full: `503` at once.<br>The AI is down: 3 tries to connect, then `502`.<br>In both cases the page says "The model failed to answer. Try again." |
 
 ## C. Safety
 
@@ -490,12 +516,14 @@ erDiagram
 
 | | |
 |---|---|
-| **In and out** | Only `app/db.py` opens the file. The other code calls its functions |
+| **In and out** | Only `app/db.py` talks to the database. The other code calls its functions |
 | **What it does** | Creates the tables on the first start, saves each message at once, sorts the history and the leaderboard |
-| **What can go wrong** | The folder is not writable: the app cannot start. So the image gives the folder to the app's user |
+| **What can go wrong** | The database is down: the user sees "The database did not answer. Try again." When it is back, the app continues by itself |
 
-**Why SQLite?** There is one app container and little to write, so a database server would be one more thing to run.
-The price: a second app container cannot share the file.
+**Why PostgreSQL?** It is a real database server: several apps can use it at the same time, it checks the data types, and
+a backup is safe while people play. The price: one more container to run.
+
+**What about SQLite?** For the unit tests and `make run`, the same code uses one SQLite file, so they need no server.
 
 ---
 
@@ -506,7 +534,7 @@ The price: a second app container cannot share the file.
 | | |
 |---|---|
 | **In** | The folder `app/` and `requirements.txt`. `.dockerignore` keeps everything else out, also your secrets |
-| **Out** | One image of about 93 MB |
+| **Out** | One image of about 108 MB |
 | **What it does** | Installs the packages, keeps only the result, runs as a normal user (not root), asks `/health` every 15 seconds |
 | **What can go wrong** | Three failed health checks: Docker marks the container `unhealthy`, and a deploy stops |
 
@@ -519,8 +547,8 @@ Member 1 explains this part: [member1.md](member1.md)
 | | |
 |---|---|
 | **In** | `docker-compose.yml` and your settings in `.env` |
-| **Out** | Two running containers. With a profile also HTTPS or monitoring |
-| **What it does** | Creates the network and the volumes, starts ollama, waits until it is healthy, then starts the app |
+| **Out** | Four running containers. With a profile also HTTPS or monitoring |
+| **What it does** | Creates the network and the volumes, starts db and ollama, waits until they are healthy, then starts the gateway and the app |
 | **What can go wrong** | A wrong setting: the app stops (exit code 78) and lists every problem.<br>A crash: the container starts again by itself |
 
 Member 2 explains this part: [member2.md](member2.md)
@@ -598,6 +626,9 @@ All four members explain this part: [monitoring.md](monitoring.md)
 | **Stream** | An answer that arrives piece by piece instead of all at once |
 | **Image** | The packed app. **Container**: an image that is running |
 | **Docker Compose** | Starts several containers together from one file |
+| **PostgreSQL** | A database: a program that saves data in tables and finds it again |
+| **Gateway** | One door that all questions to the AI go through |
+| **nginx** | A web server. Here it adds HTTPS and passes every call on to the app |
 | **Volume** | A folder that stays when its container is replaced |
 | **Profile** | A group of optional containers that you switch on |
 | **AI model** | The program that writes the text. Ours is `llama3.2:3b`, and **ollama** runs it |

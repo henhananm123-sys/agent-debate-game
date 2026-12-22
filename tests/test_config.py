@@ -33,3 +33,10 @@ def test_all_problems_are_reported_at_once():
 
 def test_trailing_slash_and_spaces_are_cleaned():
     assert load_settings({**GOOD, "LLM_BASE_URL": " http://x:1/v1/ "}).llm_base_url == "http://x:1/v1"
+
+
+def test_a_database_url_replaces_the_file_path():
+    url = "postgresql://debates@db:5432/debates"
+    assert load_settings({"LLM_MODEL": "m", "DATABASE_URL": url}).database == url
+    with pytest.raises(ConfigError, match="DATABASE_URL"):
+        load_settings({**GOOD, "DATABASE_URL": "mysql://x"})
