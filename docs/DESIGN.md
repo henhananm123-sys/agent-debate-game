@@ -534,7 +534,7 @@ a backup is safe while people play. The price: one more container to run.
 | | |
 |---|---|
 | **In** | The folder `app/` and `requirements.txt`. `.dockerignore` keeps everything else out, also your secrets |
-| **Out** | One image of about 93 MB |
+| **Out** | One image of about 108 MB |
 | **What it does** | Installs the packages, keeps only the result, runs as a normal user (not root), asks `/health` every 15 seconds |
 | **What can go wrong** | Three failed health checks: Docker marks the container `unhealthy`, and a deploy stops |
 

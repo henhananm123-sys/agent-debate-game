@@ -129,6 +129,12 @@ services:
     networks: [private]
     mem_limit: 128m
     cpus: 0.5
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 40s     # the first start on localhost makes a certificate
 
   # ---- profile: monitoring (off by default) ----
   prometheus:
