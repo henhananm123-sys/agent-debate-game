@@ -78,13 +78,13 @@ run with the fake model were measured before the change and not repeated.
 ```bash
 # real model. Above 8 users set RATE_LIMIT_PER_MINUTE=100000 in .env first: k6 uses one IP address
 docker compose up -d
-docker run --rm -i --network container:devils-advocate-app-1 -e VUS=2 -e DURATION=3m \
+docker run --rm -i --network container:devils-advocate-frontend-1 -e VUS=2 -e DURATION=3m \
   grafana/k6:2.4.0 run - < loadtest/debate.js
 
 # mocked model
 export RATE_LIMIT_PER_MINUTE=10000000 MOCK_TOKEN_DELAY_MS=100 MOCK_FIRST_JUDGE_MALFORMED=0 APP_PORT=18200
 docker compose -p da-load -f docker-compose.yml -f compose.smoke.yml up -d --wait --build
-docker run --rm -i --network container:da-load-app-1 -e VUS=100 -e DURATION=1m \
+docker run --rm -i --network container:da-load-frontend-1 -e VUS=100 -e DURATION=1m \
   grafana/k6:2.4.0 run - < loadtest/debate.js
 docker compose -p da-load -f docker-compose.yml -f compose.smoke.yml down -v
 ```

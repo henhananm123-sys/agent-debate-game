@@ -5,7 +5,7 @@
 #   APP_IMAGE=ghcr.io/owner/devils-advocate scripts/deploy.sh deploy@203.0.113.10 3f2c1ab...
 #
 # What it does: copies the compose file and its config to the host, sets APP_TAG in the host's
-# .env, pulls that image, restarts the app, and waits for it to report healthy. If it does not
+# .env, pulls both images (backend, frontend), restarts them, and waits until both are healthy. If not
 # become healthy, the previous tag is put back automatically and the script exits 1.
 #
 # Environment: APP_IMAGE   image name without tag (default: keep what the host's .env says)
@@ -30,7 +30,7 @@ case "$APP_IMAGE" in *[!A-Za-z0-9._:/-]*) echo "invalid image name: $APP_IMAGE" 
 remote() { ssh -p "$SSH_PORT" -o BatchMode=yes ${SSH_OPTS:-} "$TARGET" "$@"; }
 
 echo "==> copying compose file and config to $TARGET:$REMOTE_DIR"
-files="docker-compose.yml .env.example deploy scripts/backup.sh scripts/restore.sh"
+files="docker-compose.yml compose.https.yml .env.example scripts/backup.sh scripts/restore.sh"
 [ -d monitoring ] && files="$files monitoring"
 # shellcheck disable=SC2086
 tar -czf - $files | remote "mkdir -p '$REMOTE_DIR' && tar -xzf - -C '$REMOTE_DIR'"
@@ -47,8 +47,10 @@ set_env() {  # set_env KEY VALUE : replace the line in .env, or add it
   if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi
 }
 healthy() {
-  id="$(docker compose ps -q app)"
-  [ -n "$id" ] && [ "$(docker inspect --format '{{.State.Health.Status}}' "$id" 2>/dev/null)" = "healthy" ]
+  for name in backend frontend; do
+    id="$(docker compose ps -q "$name")"
+    [ -n "$id" ] && [ "$(docker inspect --format '{{.State.Health.Status}}' "$id" 2>/dev/null)" = "healthy" ] || return 1
+  done
 }
 wait_healthy() {
   end=$(( $(date +%s) + timeout ))
@@ -72,12 +74,12 @@ revert() {
   exit 1
 }
 
-docker compose pull --quiet app || revert "could not pull the image"
+docker compose pull --quiet backend frontend || revert "could not pull the images"
 start || revert "compose could not start the stack"
-wait_healthy || { docker compose logs --no-color --tail 30 app || true; revert "app not healthy after ${timeout}s"; }
+wait_healthy || { docker compose logs --no-color --tail 30 backend frontend || true; revert "not healthy after ${timeout}s"; }
 
 if [ -n "$old_tag" ] && [ "$old_tag" != "$tag" ]; then echo "$old_tag" > .deploy/previous_tag; fi
 echo "$tag" > .deploy/current_tag
 echo "$(date -u +%FT%TZ) deployed $tag (was ${old_tag:-none})" >> .deploy/history.log
-echo "OK: $(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)") is healthy"
+echo "OK: $(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q backend)") and its frontend are healthy"
 REMOTE

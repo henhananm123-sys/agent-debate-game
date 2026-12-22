@@ -4,7 +4,7 @@ global:
 rule_files:
   - /etc/prometheus/alerts.yml
 scrape_configs:
-  - job_name: app
+  - job_name: backend
     static_configs:
-      # TODO(member2-task6): put the app in this list as "service:port"
+      # TODO(member2-task6): put the backend in this list as "service:port"
       - targets: []

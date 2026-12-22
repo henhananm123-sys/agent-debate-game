@@ -9,12 +9,12 @@ groups:
       - alert: DevilsAdvocateUnhealthy
         # TODO(member1-task6): replace 999 with 5% written as a fraction, and 99h with 5 minutes
         expr: |
-          (max(da_model_ready{job="app"}) or vector(0)) < 1
+          (max(da_model_ready{job="backend"}) or vector(0)) < 1
           or
           (
-            (sum(rate(da_http_requests_total{job="app",path=~"/api/.*",status=~"5.."}[5m])) or vector(0))
-            + (sum(rate(da_llm_errors_total{job="app",kind="objection"}[5m])) or vector(0))
-          ) / sum(rate(da_http_requests_total{job="app",path=~"/api/.*"}[5m])) > 999
+            (sum(rate(da_http_requests_total{job="backend",path=~"/api/.*",status=~"5.."}[5m])) or vector(0))
+            + (sum(rate(da_llm_errors_total{job="backend",kind="objection"}[5m])) or vector(0))
+          ) / sum(rate(da_http_requests_total{job="backend",path=~"/api/.*"}[5m])) > 999
         for: 99h
         labels:
           severity: critical

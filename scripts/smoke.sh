@@ -22,11 +22,17 @@ trap cleanup EXIT
 
 echo "== start stack =="
 compose up -d --build --wait --wait-timeout 180
-test "$(compose ps -q | wc -l)" -eq 4 || { echo "expected exactly 4 containers"; exit 1; }
+test "$(compose ps -q | wc -l)" -eq 5 || { echo "expected exactly 5 containers"; exit 1; }
 
 echo "== /health =="
-# The retry matters only while the image has no HEALTHCHECK: then --wait returns before the app listens.
+# The retry matters only while the image has no HEALTHCHECK: then --wait returns before the backend listens.
 curl -fsS --retry 30 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$PORT/health"; echo
+
+echo "== the frontend serves the page, and keeps /metrics private =="
+curl -fsS "http://127.0.0.1:$PORT/" | grep -q "/static/app.js" || { echo "the web page is missing"; exit 1; }
+curl -fsS -o /dev/null "http://127.0.0.1:$PORT/static/app.js"
+code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/metrics")"
+test "$code" = 404 || { echo "/metrics is open to everybody (HTTP $code)"; exit 1; }
 
 echo "== one full debate =="
 "$PYTHON" scripts/play_debate.py --base-url "http://127.0.0.1:$PORT" --wait 60

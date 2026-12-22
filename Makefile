@@ -1,7 +1,7 @@
 IMAGE        ?= devils-advocate
 TAG          ?= local
 PORT         ?= 8000
-# "make run" starts only the app and points it at an Ollama on the host machine.
+# "make run" starts only the backend and points it at an Ollama on the host machine.
 LLM_BASE_URL ?= http://host.docker.internal:11434/v1
 LLM_MODEL    ?= llama3.2:3b
 # Off here so "make run" never downloads a model into your own Ollama. Pull it yourself
@@ -20,7 +20,7 @@ help: ## List targets
 build: ## Build the app image
 	docker build --target runtime -t $(IMAGE):$(TAG) .
 
-run: build ## Run the app alone: non-root, read-only root filesystem, data in a volume
+run: build ## Run the backend alone, without the web page: non-root, read-only root filesystem, data in a volume
 	docker run --rm --name devils-advocate \
 		-p $(PORT):8000 \
 		--read-only --tmpfs /tmp \

@@ -108,12 +108,12 @@
         force: false
         content: |
           # Created by the Ansible playbook. deploy.sh updates APP_IMAGE and APP_TAG.
-          COMPOSE_PROFILES=proxy
+          # HTTPS is always on here: the second file opens the ports 80 and 443
+          COMPOSE_FILE=docker-compose.yml:compose.https.yml
           DOMAIN={{ domain }}
-          # Docker publishes ports past ufw, so the app port is bound to localhost only.
-          # The internet reaches the app through nginx on 80/443.
+          # Docker publishes ports past ufw, so the plain HTTP port is bound to localhost only.
+          # The internet reaches the frontend on 80/443.
           APP_BIND=127.0.0.1
-          TRUST_PROXY=true
           LLM_MODEL=llama3.2:3b
           # Made up by Ansible for this server. The database keeps it from its first start.
           DB_PASSWORD={{ lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}

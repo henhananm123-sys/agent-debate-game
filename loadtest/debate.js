@@ -1,6 +1,6 @@
 // k6 load test: each virtual user plays complete debates (safety check, 3 objections, judge),
 // one after the other, until the time is up. A debate that has started may finish.
-//   docker run --rm -i --network container:devils-advocate-app-1 \
+//   docker run --rm -i --network container:devils-advocate-frontend-1 \
 //     grafana/k6:2.4.0 run - < loadtest/debate.js
 // Other values for one run, without editing: add -e VUS=4 -e DURATION=10m
 // Raise RATE_LIMIT_PER_MINUTE first: all virtual users share one IP address.

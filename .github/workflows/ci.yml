@@ -31,18 +31,22 @@ jobs:
       # TODO(member3-task2): add a step that runs the unit tests: pytest
 
   scan:
-    name: Build image and scan with Trivy
+    name: Build images and scan with Trivy
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Build
-        run: docker build --target runtime -t devils-advocate:ci .
-      - name: Image must stay under 200 MB
         run: |
-          mb=$(( $(docker image inspect devils-advocate:ci --format '{{.Size}}') / 1000000 ))
-          echo "image is ${mb} MB"; test "$mb" -lt 200
-      # TODO(member3-task4): add a step that runs scripts/scan.sh on the image devils-advocate:ci
+          docker build --target runtime -t devils-advocate:ci .
+          docker build -t devils-advocate-frontend:ci frontend
+      - name: Images must stay under 200 MB
+        run: |
+          for image in devils-advocate:ci devils-advocate-frontend:ci; do
+            mb=$(( $(docker image inspect "$image" --format '{{.Size}}') / 1000000 ))
+            echo "$image is ${mb} MB"; test "$mb" -lt 200
+          done
+      # TODO(member3-task4): add a step that runs scripts/scan.sh on both images: devils-advocate:ci devils-advocate-frontend:ci
 
   smoke:
     name: Smoke test (compose stack, mocked LLM)
