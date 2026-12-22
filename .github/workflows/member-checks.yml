@@ -1,4 +1,4 @@
-# Shows, on every pull request, which of the member's 5 tasks pass: one line per task.
+# Shows, on every pull request, which of the member's tasks pass: one line per task.
 # The member number comes from the branch name: member2-tasks -> member 2.
 # A red line is normal while that task is still open.
 name: Member checks
@@ -19,15 +19,20 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       member: ${{ steps.find.outputs.member }}
+      tasks: ${{ steps.find.outputs.tasks }}
     steps:
       - id: find
         env:
           BRANCH: ${{ github.head_ref }}   # passed as a variable: a branch name is untrusted text
         run: |
-          if [[ "$BRANCH" =~ ^member([1-5])- ]]; then
-            echo "member=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          if [[ "$BRANCH" =~ ^member([1-4])- ]]; then
+            member=${BASH_REMATCH[1]}
+            tasks="[1, 2, 3, 4, 5, 6]"
+            if [ "$member" = 3 ]; then tasks="[1, 2, 3, 4, 5, 6, 7]"; fi
+            echo "member=$member" >> "$GITHUB_OUTPUT"
+            echo "tasks=$tasks" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Branch '$BRANCH' does not start with member1- to member5-, so no task checks run."
+            echo "::notice::Branch '$BRANCH' does not start with member1- to member4-, so no task checks run."
           fi
 
   task:
@@ -39,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false        # one open task must not hide the result of the others
       matrix:
-        task: [1, 2, 3, 4, 5]
+        task: ${{ fromJSON(needs.who.outputs.tasks) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0

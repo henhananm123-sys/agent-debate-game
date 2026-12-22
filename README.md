@@ -59,16 +59,18 @@ before the first start of Grafana. On a server with the proxy, also set `APP_BIN
 
 ## Team work
 
-The app is finished. Each member still writes 5 small pieces, marked `TODO(memberN-taskT)` in the code. Start with
-[CONTRIBUTING.md](CONTRIBUTING.md), then open your guide.
+The app is finished. Each of the 4 members still writes 6 or 7 small pieces, marked `TODO(memberN-taskT)` in the code. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md), then open your guide. How everything works, with screens, diagrams and the API:
+[docs/DESIGN.md](docs/DESIGN.md).
 
 | Member | Area | Files with your tasks | Guide |
 |--------|------|-----------------------|-------|
-| 1 | Images | `Dockerfile`, `.dockerignore`, `Makefile` | [docs/member1.md](docs/member1.md) |
-| 2 | Compose and configuration | `docker-compose.yml`, `.env.example` | [docs/member2.md](docs/member2.md) |
-| 3 | Pipeline | `.github/workflows/ci.yml`, `.github/workflows/release.yml` | [docs/member3.md](docs/member3.md) |
-| 4 | Deployment | `scripts/deploy.sh`, `scripts/rollback.sh`, `ansible/playbook.yml`, `deploy/Caddyfile` | [docs/member4.md](docs/member4.md) |
-| 5 | Monitoring and reliability | `app/observability.py`, `monitoring/prometheus/`, `loadtest/` | [docs/member5.md](docs/member5.md) |
+| 1 | Images | `Dockerfile`, `.dockerignore`, `Makefile`, `monitoring/prometheus/alerts.yml` | [docs/member1.md](docs/member1.md) |
+| 2 | Compose and configuration | `docker-compose.yml`, `.env.example`, `monitoring/prometheus/prometheus.yml` | [docs/member2.md](docs/member2.md) |
+| 3 | Pipeline | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `app/observability.py` | [docs/member3.md](docs/member3.md) |
+| 4 | Deployment | `scripts/deploy.sh`, `scripts/rollback.sh`, `ansible/playbook.yml`, `deploy/Caddyfile`, `loadtest/` | [docs/member4.md](docs/member4.md) |
+
+Monitoring has no owner: each member writes a piece of it. See [docs/monitoring.md](docs/monitoring.md).
 
 Check your work with `make check-m2-t1` (one task) or `make check-m2` (one member), or without make:
 `python scripts/check.py m2-t1`. Every pull request shows the same checks.

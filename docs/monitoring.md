@@ -1,99 +1,16 @@
-# Member 5: Monitoring and reliability
+# Monitoring: shared by all four members
 
-You own how the team knows that the app works, and how many people it can serve.
+This part has no owner. Each of you writes a piece of it, and all of you must be able to explain it.
 
-The project is finished except for 5 small pieces that you write yourself. Each one is marked in the code with
-`TODO(member5-taskT)`. Work in your own branch `member5-tasks`; the exact git steps are in
-[CONTRIBUTING.md](../CONTRIBUTING.md).
-
-For each task: read it, change the file, **delete the TODO comment**, run the check, commit.
-
-Tasks 4 and 5 need Docker running. Task 5 needs the real model, so do it when your computer is not busy.
-
-| Task | What | File and line | Time | Check |
-|---|---|---|---|---|
-| 1 | Request ID in the logs | `app/observability.py` 52 | 5 min | `make check-m5-t1` |
-| 2 | Count completed debates | `app/observability.py` 32 | 10 min | `make check-m5-t2` |
-| 3 | Let Prometheus collect from the app | `monitoring/prometheus/prometheus.yml` 9 | 5 min | `make check-m5-t3` |
-| 4 | The alert threshold | `monitoring/prometheus/alerts.yml` 10 | 10 min | `make check-m5-t4` |
-| 5 | Load test | `loadtest/debate.js` 12; `loadtest/RESULTS.md` 53 | 20 min | `make check-m5-t5` |
-
-All five at once: `make check-m5`. Without `make` (Windows): `python scripts/check.py m5-t1` or `m5`.
-A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
-
-Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
-
-## Your 5 tasks
-
-### Task 1: Request ID in the logs
-
-**Where:** `app/observability.py`, line 52
-
-**What to do:** Add the request ID to the log line, so all lines of one request can be found together.
-
-**Hint:** The dictionary `line` in `JsonFormatter.format` becomes the JSON. `request_id` is a `ContextVar`, defined near
-the top of the file; `.get()` gives the value for the current request.
-
-**Check:** `make check-m5-t1`
-
-### Task 2: Count completed debates
-
-**Where:** `app/observability.py`, line 32
-
-**What to do:** Two spots in the same file. At the TODO, create the counter `da_debates_completed_total`. Then increase it in the
-function `debate_completed()` below; `main.py` already calls that function after each verdict.
-
-**Hint:** The line below the TODO, `JUDGE_JSON_FAILURES`, is a counter with the same form. A counter goes up by one with
-`.inc()`.
-
-**Check:** `make check-m5-t2`
-
-### Task 3: Let Prometheus collect from the app
-
-**Where:** `monitoring/prometheus/prometheus.yml`, line 9
-
-**What to do:** The list of targets is empty. Add the app, so Prometheus reads `/metrics` every 15 seconds.
-
-**Hint:** Inside Docker, containers find each other by service name, not by `localhost`. Use the service name from
-`docker-compose.yml` and the port inside the container, as one string in quotes.
-
-**Check:** `make check-m5-t3`
-
-### Task 4: The alert threshold
-
-**Where:** `monitoring/prometheus/alerts.yml`, line 10
-
-**What to do:** Two numbers are placeholders. The alert must fire when more than 5% of the requests fail, for 5 minutes. Replace
-`999` and `99h`.
-
-**Hint:** The rule divides failed requests by all requests, so the result is between 0 and 1. Durations are written like
-`30s` or `2h`. The check then simulates six situations with Prometheus' own test tool.
-
-**Check:** `make check-m5-t4`
-
-### Task 5: Load test
-
-**Where:** `loadtest/debate.js`, line 12; `loadtest/RESULTS.md`, line 53
-
-**What to do:** Set the number of users and the duration in the k6 script. Run it against the real stack, then fill in the table
-"Member 5's run" in `loadtest/RESULTS.md` with your own numbers.
-
-**Hint:** Start with 2 users and 3 minutes. Start the app with `docker compose up -d` and wait until the page says the model
-is ready. Then:
-```bash
-docker run --rm -i --network container:devils-advocate-app-1 \
-  grafana/k6:2.4.0 run - < loadtest/debate.js
-```
-(In PowerShell: `Get-Content loadtest/debate.js | docker run --rm -i --network container:devils-advocate-app-1
-grafana/k6:2.4.0 run -`.) The run takes longer than the duration, because started debates may finish. k6 prints
-`debates_completed`, `objection_seconds` with `p(95)`, and `checks_succeeded`. A red cross at `p(95)<30` is a
-result, not a mistake: it means your computer is too slow for that many users. Write down what you measured.
-
-**Check:** `make check-m5-t5`
+| Piece | Who | Check |
+|---|---|---|
+| The alert threshold | Member 1, task 6 | `make check-m1-t6` |
+| Prometheus collects from the app | Member 2, task 6 | `make check-m2-t6` |
+| Request ID in the logs | Member 3, task 6 | `make check-m3-t6` |
+| Count completed debates | Member 3, task 7 | `make check-m3-t7` |
+| Load test | Member 4, task 6 | `make check-m4-t6` |
 
 ## Why it is built this way
-
-This covers your whole area, not only the 5 tasks. Read it before you present.
 
 - **JSON logs.** A tool can filter `status >= 500` without guessing at text. The request ID links every line of one
   request, so one failed debate can be followed among many.
@@ -111,7 +28,7 @@ This covers your whole area, not only the 5 tasks. Read it before you present.
   failures on a quiet service.
 - **Grafana is bound to localhost, and Prometheus has no port at all.** The default login is `admin` / `admin`.
 
-## Everything in your area (finished version)
+## Everything in this area (finished version)
 
 | # | Task | Where | Result |
 |---|------|-------|--------|
@@ -132,7 +49,7 @@ This covers your whole area, not only the 5 tasks. Read it before you present.
 
 ## Commands to demonstrate
 
-These show the finished state, so some work only when your tasks are done.
+These show the finished state, so some work only when all pieces above are done.
 
 ```bash
 docker compose --profile monitoring up -d
@@ -195,6 +112,3 @@ contact point, which needs an address to send to.
 - [ ] `RATE_LIMIT_PER_MINUTE` is back to 60 in `.env` after the load test.
 - [ ] Change the Grafana password before anyone outside your machine can reach it.
 - [ ] Decide with the team where alerts should be sent.
-
-Stuck for more than 20 minutes? Ask the team first. The finished version is in the branch `solution`:
-`git diff origin/main origin/solution -- app/observability.py` shows the answer. You must be able to explain every line you hand in.

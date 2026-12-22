@@ -2,13 +2,13 @@
 
 You own how the app becomes a Docker image: small, safe to run, and the same every time it is built.
 
-The project is finished except for 5 small pieces that you write yourself. Each one is marked in the code with
+The project is finished except for 6 small pieces that you write yourself. Each one is marked in the code with
 `TODO(member1-taskT)`. Work in your own branch `member1-tasks`; the exact git steps are in
 [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 For each task: read it, change the file, **delete the TODO comment**, run the check, commit.
 
-Tasks 1 and 4 need Docker running. Their first check builds the image and takes about a minute.
+Tasks 1, 2, 4 and 6 need Docker running. Their first check builds the image and takes about a minute.
 
 | Task | What | File and line | Time | Check |
 |---|---|---|---|---|
@@ -17,13 +17,14 @@ Tasks 1 and 4 need Docker running. Their first check builds the image and takes 
 | 3 | Pin the base image | `Dockerfile` 1 | 10 min | `make check-m1-t3` |
 | 4 | Add the health check | `Dockerfile` 38 | 15 min | `make check-m1-t4` |
 | 5 | Add make image-size | `Makefile` 37 | 15 min | `make check-m1-t5` |
+| 6 | The alert threshold | `monitoring/prometheus/alerts.yml` 10 | 10 min | `make check-m1-t6` |
 
-All five at once: `make check-m1`. Without `make` (Windows): `python scripts/check.py m1-t1` or `m1`.
+All six at once: `make check-m1`. Without `make` (Windows): `python scripts/check.py m1-t1` or `m1`.
 A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
 
 Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
 
-## Your 5 tasks
+## Your 6 tasks
 
 ### Task 1: Run as a non-root user
 
@@ -92,9 +93,22 @@ shell needs `$`, for example `echo $$(( 5000000 / 1000000 )) MB`. Extra: fail wh
 
 **Check:** `make check-m1-t5`
 
+### Task 6: The alert threshold
+
+**Where:** `monitoring/prometheus/alerts.yml`, line 10
+
+**What to do:** Two numbers are placeholders. The alert must fire when more than 5% of the requests fail, for 5 minutes. Replace
+`999` and `99h`.
+
+**Hint:** The rule divides failed requests by all requests, so the result is between 0 and 1. Durations are written like
+`30s` or `2h`. The check then simulates six situations with Prometheus' own test tool.
+
+**Check:** `make check-m1-t6`
+
 ## Why it is built this way
 
-This covers your whole area, not only the 5 tasks. Read it before you present.
+This covers your whole area, not only your tasks. Read it before you present. Monitoring is shared by all four
+members: read [monitoring.md](monitoring.md) too. How the app itself works is in the [design document](DESIGN.md).
 
 - **Four stages (`builder`, `test`, `slim`, `runtime`).** `builder` installs dependencies into `/venv`. `test` adds
   pytest and ruff on top of it, so tests use exactly the dependency versions that ship. `slim` removes pip from the

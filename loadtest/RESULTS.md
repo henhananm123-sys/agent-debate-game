@@ -10,7 +10,7 @@ The limit is the model, not the app. With a fake model that answers at a fixed s
 
 Date: 2026-12-15. Host: laptop, Intel Core i5-12500H (16 threads), 16 GB RAM, Docker Desktop on Windows with 8 GB.
 Stack: defaults (`llama3.2:3b`, ollama limited to 2 CPUs and 4 GB, app 1 CPU and 256 MB, `OLLAMA_NUM_PARALLEL=1`),
-everything from all five branches merged.
+the finished version of everything.
 
 | Simultaneous debates | Objection, median | Objection, p95 | Verdict, average | Whole debate, average | Failed requests | Within the limit? |
 |---|---|---|---|---|---|---|
@@ -48,9 +48,9 @@ Fake model: 100 ms per word, about 3 s per objection, any number at once. Three 
 At 200 the app starts failing. The likely cause is the HTTP client's default limit of 100 connections to the model
 server; this was not confirmed. It does not matter until the model is about 50 times faster.
 
-## Member 5's run
+## Member 4's run
 
-<!-- TODO(member5-task5): fill in this table from your own k6 run, then delete this line -->
+<!-- TODO(member4-task6): fill in this table from your own k6 run, then delete this line -->
 
 | What | Value |
 |------|-------|

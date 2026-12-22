@@ -7,7 +7,7 @@ groups:
   - name: devils-advocate
     rules:
       - alert: DevilsAdvocateUnhealthy
-        # TODO(member5-task4): replace 999 with 5% written as a fraction, and 99h with 5 minutes
+        # TODO(member1-task6): replace 999 with 5% written as a fraction, and 99h with 5 minutes
         expr: |
           (max(da_model_ready{job="app"}) or vector(0)) < 1
           or

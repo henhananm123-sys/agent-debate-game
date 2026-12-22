@@ -9,7 +9,7 @@ import { check, fail, sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
 
 const BASE = __ENV.BASE_URL || "http://localhost:8000";
-// TODO(member5-task5): set the users (0) and the duration ("0s"), run the test, write the result in RESULTS.md
+// TODO(member4-task6): set the users (0) and the duration ("0s"), run the test, write the result in RESULTS.md
 const VUS = Number(__ENV.VUS || 0);
 const DURATION = __ENV.DURATION || "0s";
 const THINK = Number(__ENV.THINK_SECONDS || 0); // time a person spends reading and typing

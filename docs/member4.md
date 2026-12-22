@@ -2,14 +2,15 @@
 
 You own how the app gets onto a server, and how it gets back to yesterday if something breaks.
 
-The project is finished except for 5 small pieces that you write yourself. Each one is marked in the code with
+The project is finished except for 6 small pieces that you write yourself. Each one is marked in the code with
 `TODO(member4-taskT)`. Work in your own branch `member4-tasks`; the exact git steps are in
 [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 For each task: read it, change the file, **delete the TODO comment**, run the check, commit.
 
 No server is needed for the checks: they use a fake `ssh` that only writes down what it was told, so nothing is
-deployed. Task 5 needs Docker running.
+deployed. Tasks 5 and 6 need Docker running. Task 6 needs the real
+model, so do it when your computer is not busy.
 
 | Task | What | File and line | Time | Check |
 |---|---|---|---|---|
@@ -18,13 +19,14 @@ deployed. Task 5 needs Docker running.
 | 3 | Finish rollback.sh | `scripts/rollback.sh` 24 | 10 min | `make check-m4-t3` |
 | 4 | Backup every night | `ansible/playbook.yml` 137 | 5 min | `make check-m4-t4` |
 | 5 | Site address for HTTPS | `deploy/Caddyfile` 5 | 5 min | `make check-m4-t5` |
+| 6 | Load test | `loadtest/debate.js` 12; `loadtest/RESULTS.md` 53 | 20 min | `make check-m4-t6` |
 
-All five at once: `make check-m4`. Without `make` (Windows): `python scripts/check.py m4-t1` or `m4`.
+All six at once: `make check-m4`. Without `make` (Windows): `python scripts/check.py m4-t1` or `m4`.
 A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
 
 Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
 
-## Your 5 tasks
+## Your 6 tasks
 
 ### Task 1: Host and tag in deploy.sh
 
@@ -87,9 +89,30 @@ Caddy knows a domain, it gets the certificate by itself.
 
 **Check:** `make check-m4-t5`
 
+### Task 6: Load test
+
+**Where:** `loadtest/debate.js`, line 12; `loadtest/RESULTS.md`, line 53
+
+**What to do:** Set the number of users and the duration in the k6 script. Run it against the real stack, then fill in the table
+"Member 4's run" in `loadtest/RESULTS.md` with your own numbers.
+
+**Hint:** Start with 2 users and 3 minutes. Start the app with `docker compose up -d` and wait until the page says the model
+is ready. Then:
+```bash
+docker run --rm -i --network container:devils-advocate-app-1 \
+  grafana/k6:2.4.0 run - < loadtest/debate.js
+```
+(In PowerShell: `Get-Content loadtest/debate.js | docker run --rm -i --network container:devils-advocate-app-1
+grafana/k6:2.4.0 run -`.) The run takes longer than the duration, because started debates may finish. k6 prints
+`debates_completed`, `objection_seconds` with `p(95)`, and `checks_succeeded`. A red cross at `p(95)<30` is a
+result, not a mistake: it means your computer is too slow for that many users. Write down what you measured.
+
+**Check:** `make check-m4-t6`
+
 ## Why it is built this way
 
-This covers your whole area, not only the 5 tasks. Read it before you present.
+This covers your whole area, not only your tasks. Read it before you present. Monitoring is shared by all four
+members: read [monitoring.md](monitoring.md) too. How the app itself works is in the [design document](DESIGN.md).
 
 - **SSH and compose, not Kubernetes.** One host and two containers. The script needs only `ssh`, `tar` and Docker.
 - **Health-gated deploy with automatic revert.** "The container started" is not "it works". The script waits for the
