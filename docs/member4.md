@@ -15,9 +15,9 @@ model, so do it when your computer is not busy.
 | Task | What | File and line | Time | Check |
 |---|---|---|---|---|
 | 1 | Host and tag in deploy.sh | `scripts/deploy.sh` 17 | 10 min | `make check-m4-t1` |
-| 2 | Switch the firewall on | `ansible/playbook.yml` 130 | 15 min | `make check-m4-t2` |
+| 2 | Switch the firewall on | `ansible/playbook.yml` 132 | 15 min | `make check-m4-t2` |
 | 3 | Finish rollback.sh | `scripts/rollback.sh` 24 | 10 min | `make check-m4-t3` |
-| 4 | Backup every night | `ansible/playbook.yml` 137 | 5 min | `make check-m4-t4` |
+| 4 | Backup every night | `ansible/playbook.yml` 139 | 5 min | `make check-m4-t4` |
 | 5 | Site address for HTTPS | `deploy/nginx/site.conf.template` 7 | 5 min | `make check-m4-t5` |
 | 6 | Load test | `loadtest/debate.js` 12; `loadtest/RESULTS.md` 53 | 20 min | `make check-m4-t6` |
 
@@ -42,7 +42,7 @@ does the same thing near the top.
 
 ### Task 2: Switch the firewall on
 
-**Where:** `ansible/playbook.yml`, line 130
+**Where:** `ansible/playbook.yml`, line 132
 
 **What to do:** The playbook allows SSH, HTTP and HTTPS, but the firewall itself is still off. Add a task at the TODO that enables
 ufw and denies all other incoming traffic.
@@ -68,7 +68,7 @@ that deploys that tag again.
 
 ### Task 4: Backup every night
 
-**Where:** `ansible/playbook.yml`, line 137
+**Where:** `ansible/playbook.yml`, line 139
 
 **What to do:** The cron job for the backup is switched off with `state: absent`. Replace that line with a time at night.
 

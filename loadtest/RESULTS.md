@@ -67,6 +67,12 @@ server; this was not confirmed. It does not matter until the model is about 50 t
 In order of effect: run Ollama on a GPU; give it more CPUs (raise `OLLAMA_CPUS` and `OLLAMA_THREADS` together); use a
 smaller model; point `LLM_BASE_URL` at a bigger server. Measure again after each change.
 
+## Again with PostgreSQL and the AI gateway
+
+Date: 2026-12-22, same laptop, 2 simultaneous debates for 3 minutes: 4 debates completed, objection p95 18.0 s, 32 of
+32 checks passed. So the two new services do not make it slower, and the answer stays 2. The bigger table above and the
+run with the fake model were measured before the change and not repeated.
+
 ## Run it again
 
 ```bash
