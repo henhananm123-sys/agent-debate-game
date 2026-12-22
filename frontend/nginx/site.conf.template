@@ -1,0 +1,25 @@
+# nginx fills in ${DOMAIN} when it starts. Where the certificate comes from: certificate.sh.
+# HTTPS: only reachable from outside with compose.https.yml, which opens the ports 80 and 443.
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+    include /etc/nginx/certificate.conf;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    include /etc/nginx/routes.conf;
+}
+
+# Visitors who type http:// are sent to https://
+server {
+    listen 80 default_server;
+    server_tokens off;
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# Plain HTTP, for your own computer: http://localhost:8000
+server {
+    listen 8000;
+    include /etc/nginx/routes.conf;
+}

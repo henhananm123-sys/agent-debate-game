@@ -1,6 +1,6 @@
 # Member 3: Pipeline
 
-You own what GitHub does by itself: test every pull request, then publish the image.
+You own what GitHub does by itself: test every pull request, then publish the two images.
 
 The project is finished except for 7 small pieces that you write yourself. Each one is marked in the code with
 `TODO(member3-taskT)`. Work in your own branch `member3-tasks`; the exact git steps are in
@@ -59,8 +59,8 @@ turns red.
 
 **Where:** `.github/workflows/release.yml`, line 38
 
-**What to do:** When the team merges to main, the image is pushed as `latest` only. Add a line to the `tags:` list so it also gets
-the full git SHA. Then you can always tell which code an image contains.
+**What to do:** When the team merges to main, the images are pushed as `latest` only. Add a line to the `tags:` list so they also get
+the full git SHA (the frontend image copies the list by itself). Then you can always tell which code an image contains.
 
 **Hint:** The line above it in the list, `type=raw,value=latest,...`, shows the form: `type=raw,value=` followed by the
 value. GitHub has the SHA in `${{ github.sha }}`. Do not put a comment inside the list.
@@ -71,12 +71,12 @@ value. GitHub has the SHA in `${{ github.sha }}`. Do not put a comment inside th
 
 **Where:** `.github/workflows/ci.yml`, line 45
 
-**What to do:** The job `scan` builds the image and checks its size. Add a step that scans it with Trivy and fails if there is a
+**What to do:** The job `scan` builds two images, backend and frontend, and checks their size. Add a step that scans both with Trivy and fails if there is a
 critical vulnerability.
 
-**Hint:** The script `scripts/scan.sh` does the work; give it the name of the image that the job builds two steps earlier.
+**Hint:** The script `scripts/scan.sh` does the work; give it the names of the two images that the job builds two steps earlier, with a space between them.
 Read the script to see which option makes it fail. On your computer:
-`docker build --target runtime -t devils-advocate:ci . && scripts/scan.sh devils-advocate:ci`.
+`docker build --target runtime -t devils-advocate:ci . && scripts/scan.sh devils-advocate:ci` (the backend only).
 
 **Check:** `make check-m3-t4`
 
@@ -153,7 +153,7 @@ These show the finished state, so some work only when your tasks are done.
 ruff check . && pytest                      # what job "test" runs (pip install -r requirements-dev.txt first)
 scripts/smoke.sh                            # what job "smoke" runs; own project name and port
 docker build --target runtime -t devils-advocate:ci .
-scripts/scan.sh devils-advocate:ci          # what job "scan" runs
+scripts/scan.sh devils-advocate:ci devils-advocate-frontend:ci   # what job "scan" runs
 
 git tag v1.0.0 && git push origin v1.0.0    # then publish a GitHub release for that tag
 ```

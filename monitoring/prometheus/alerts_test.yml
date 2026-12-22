@@ -5,13 +5,13 @@ tests:
   - name: healthy service does not fire
     interval: 15s
     input_series:
-      - {series: 'da_model_ready{job="app"}', values: "1x80"}
-      - {series: 'da_http_requests_total{job="app",path="/api/debates",status="200"}', values: "0+10x80"}
+      - {series: 'da_model_ready{job="backend"}', values: "1x80"}
+      - {series: 'da_http_requests_total{job="backend",path="/api/debates",status="200"}', values: "0+10x80"}
     alert_rule_test: [{eval_time: 15m, alertname: DevilsAdvocateUnhealthy, exp_alerts: []}]
   - name: model not ready fires after 5 minutes, not before
     interval: 15s
     input_series:
-      - {series: 'da_model_ready{job="app"}', values: "0x80"}
+      - {series: 'da_model_ready{job="backend"}', values: "0x80"}
     alert_rule_test:
       - {eval_time: 4m, alertname: DevilsAdvocateUnhealthy, exp_alerts: []}
       - eval_time: 6m
@@ -28,22 +28,22 @@ tests:
   - name: 10% HTTP 5xx fires
     interval: 15s
     input_series:
-      - {series: 'da_model_ready{job="app"}', values: "1x80"}
-      - {series: 'da_http_requests_total{job="app",path="/api/debates",status="200"}', values: "0+9x80"}
-      - {series: 'da_http_requests_total{job="app",path="/api/debates",status="502"}', values: "0+1x80"}
+      - {series: 'da_model_ready{job="backend"}', values: "1x80"}
+      - {series: 'da_http_requests_total{job="backend",path="/api/debates",status="200"}', values: "0+9x80"}
+      - {series: 'da_http_requests_total{job="backend",path="/api/debates",status="502"}', values: "0+1x80"}
     alert_rule_test: [{eval_time: 12m, alertname: DevilsAdvocateUnhealthy, exp_alerts: *fires}]
   - name: 10% failed streams fires although HTTP says 200
     interval: 15s
     input_series:
-      - {series: 'da_model_ready{job="app"}', values: "1x80"}
-      - {series: 'da_http_requests_total{job="app",path="/api/debates",status="200"}', values: "0+10x80"}
-      - {series: 'da_llm_errors_total{job="app",kind="objection"}', values: "0+1x80"}
+      - {series: 'da_model_ready{job="backend"}', values: "1x80"}
+      - {series: 'da_http_requests_total{job="backend",path="/api/debates",status="200"}', values: "0+10x80"}
+      - {series: 'da_llm_errors_total{job="backend",kind="objection"}', values: "0+1x80"}
     alert_rule_test: [{eval_time: 12m, alertname: DevilsAdvocateUnhealthy, exp_alerts: *fires}]
   - name: 2% errors does not fire, even with many healthy probes
     interval: 15s
     input_series:
-      - {series: 'da_model_ready{job="app"}', values: "1x80"}
-      - {series: 'da_http_requests_total{job="app",path="/health",status="200"}', values: "0+500x80"}
-      - {series: 'da_http_requests_total{job="app",path="/api/debates",status="200"}', values: "0+98x80"}
-      - {series: 'da_http_requests_total{job="app",path="/api/debates",status="502"}', values: "0+2x80"}
+      - {series: 'da_model_ready{job="backend"}', values: "1x80"}
+      - {series: 'da_http_requests_total{job="backend",path="/health",status="200"}', values: "0+500x80"}
+      - {series: 'da_http_requests_total{job="backend",path="/api/debates",status="200"}', values: "0+98x80"}
+      - {series: 'da_http_requests_total{job="backend",path="/api/debates",status="502"}', values: "0+2x80"}
     alert_rule_test: [{eval_time: 12m, alertname: DevilsAdvocateUnhealthy, exp_alerts: []}]

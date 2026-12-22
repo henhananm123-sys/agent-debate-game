@@ -1,4 +1,4 @@
-# Merge to main  -> image pushed to GHCR tagged with the full git SHA (and "latest").
+# Merge to main  -> two images (backend and frontend) pushed to GHCR, tagged with the full git SHA (and "latest").
 # GitHub release "v1.2.3" -> the same build also tagged 1.2.3, 1.2 and 1.
 name: Release
 
@@ -41,7 +41,17 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-      - name: Build (kept local for the scan)
+      - name: The same tags for the frontend image
+        id: front
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          {
+            echo "tags<<END"
+            echo "$TAGS" | sed 's/:\([^:]*\)$/-frontend:\1/'
+            echo "END"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build the backend (kept local for the scan)
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
@@ -50,14 +60,22 @@ jobs:
           tags: devils-advocate:scan
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Build the frontend (kept local for the scan)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: frontend
+          load: true
+          tags: devils-advocate-frontend:scan
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
       - name: Trivy (fails on CRITICAL, so a vulnerable image is never pushed)
-        run: scripts/scan.sh devils-advocate:scan
+        run: scripts/scan.sh devils-advocate:scan devils-advocate-frontend:scan
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push (same layers, from cache)
+      - name: Push the backend (same layers, from cache)
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
@@ -66,11 +84,22 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
+      - name: Push the frontend (same layers, from cache)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: frontend
+          push: true
+          tags: ${{ steps.front.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=frontend
       - name: Summary
         run: |
           {
             echo "### Pushed"
             echo '```'
             echo "${{ steps.meta.outputs.tags }}"
+            echo "${{ steps.front.outputs.tags }}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

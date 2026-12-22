@@ -1,6 +1,6 @@
 # Member 1: Images
 
-You own how the app becomes a Docker image: small, safe to run, and the same every time it is built.
+You own how the backend becomes a Docker image: small, safe to run, and the same every time it is built.
 
 The project is finished except for 6 small pieces that you write yourself. Each one is marked in the code with
 `TODO(member1-taskT)`. Work in your own branch `member1-tasks`; the exact git steps are in
@@ -125,6 +125,8 @@ members: read [monitoring.md](monitoring.md) too. How the app itself works is in
   a month apart install the same code.
 - **Numeric `USER 10001:10001`.** A numeric id lets Kubernetes and Docker verify "not root" without reading
   `/etc/passwd`. A high id does not collide with a real user on the host.
+- **The frontend has its own image.** `frontend/Dockerfile` is finished: the official nginx plus our page. Two small images
+  with one job each can be changed, scanned and restarted alone. Your tasks are about the backend image.
 - **Read-only root filesystem.** If the app is compromised, the attacker cannot change the code or drop a binary. The
   app needs to write in exactly two places: `/data` (the SQLite volume) and `/tmp` (a tmpfs). `PYTHONDONTWRITEBYTECODE=1`
   stops Python trying to write `.pyc` files next to the code.
@@ -157,7 +159,7 @@ make help                       # list the targets
 make build                      # build devils-advocate:local
 make image-size                 # prints "devils-advocate:local is 92 MB (limit 200 MB)", fails if over
 make test                       # ruff + unit tests inside a container
-make run LLM_MODEL=<a model you have in Ollama>     # then open http://localhost:8000
+make run LLM_MODEL=<a model you have in Ollama>     # then open http://localhost:8000/health
 make clean
 
 # prove non-root, read-only, healthy (while "make run" is running in another terminal)
@@ -196,7 +198,7 @@ On Windows without `make`, run the `docker build` and `docker run` lines from th
 
 - [ ] `make image-size` prints a size under 200 MB and exits 0.
 - [ ] `make test` ends with all tests `passed` and ruff prints `All checks passed!`.
-- [ ] `make run` starts; `http://localhost:8000` shows the start screen.
+- [ ] `make run` starts; `http://localhost:8000/health` answers. (The page is in the frontend: `docker compose up`.)
 - [ ] `docker exec devils-advocate id` shows `uid=10001`, not root.
 - [ ] `docker exec devils-advocate touch /srv/x` fails with "Read-only file system".
 - [ ] `docker inspect devils-advocate --format '{{.State.Health.Status}}'` shows `healthy` within 30 s.

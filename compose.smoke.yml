@@ -16,6 +16,6 @@ services:
       timeout: 4s
       retries: 20
       start_period: 2s
-  app:
+  backend:
     environment:
       LLM_MODEL: mock

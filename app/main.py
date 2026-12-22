@@ -1,15 +1,13 @@
-"""Devil's Advocate: FastAPI app serving the API and the static frontend."""
+"""Devil's Advocate, the backend: the API, the rules and the AI prompts. The web page is in frontend/."""
 import asyncio
 import json
 import logging
 import re
 import time
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field, field_validator
 
@@ -22,7 +20,6 @@ from .llm import LLMClient, LLMError, ModelState
 from .ratelimit import RateLimiter
 
 log = logging.getLogger("da.app")
-STATIC = Path(__file__).parent / "static"
 DECISION_MAX = 500
 REPLY_MAX = 1000
 
@@ -282,9 +279,4 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
         log.error("database error: %s", exc)
         return JSONResponse({"detail": "The database did not answer. Try again."}, status_code=500)
 
-    @app.get("/")
-    async def index():
-        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
-
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app

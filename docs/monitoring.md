@@ -5,7 +5,7 @@ This part has no owner. Each of you writes a piece of it, and all of you must be
 | Piece | Who | Check |
 |---|---|---|
 | The alert threshold | Member 1, task 6 | `make check-m1-t6` |
-| Prometheus collects from the app | Member 2, task 6 | `make check-m2-t6` |
+| Prometheus collects from the backend | Member 2, task 6 | `make check-m2-t6` |
 | Request ID in the logs | Member 3, task 6 | `make check-m3-t6` |
 | Count completed debates | Member 3, task 7 | `make check-m3-t7` |
 | Load test | Member 4, task 6 | `make check-m4-t6` |
@@ -22,8 +22,8 @@ This part has no owner. Each of you writes a piece of it, and all of you must be
   new time series until Prometheus ran out of memory.
 - **Failed streams are counted separately.** A streamed answer sends status 200 before the first word. If the model
   fails halfway, the status still says 200. The alert adds `da_llm_errors_total` so these are not missed.
-- **`or vector(0)` in the alert.** If the app is dead there is no metric at all, and a comparison with nothing never
-  fires. This turns "missing" into 0, so a dead app fires too.
+- **`or vector(0)` in the alert.** If the backend is dead there is no metric at all, and a comparison with nothing never
+  fires. This turns "missing" into 0, so a dead backend fires too.
 - **`/health` and `/metrics` are left out of the error rate.** They succeed every few seconds and would hide real
   failures on a quiet service.
 - **Grafana is bound to localhost, and Prometheus has no port at all.** The default login is `admin` / `admin`.
@@ -54,9 +54,9 @@ These show the finished state, so some work only when all pieces above are done.
 ```bash
 docker compose --profile monitoring up -d
 python scripts/play_debate.py                          # make some data
-docker compose logs --no-log-prefix app | tail -3      # JSON lines
+docker compose logs --no-log-prefix backend | tail -3      # JSON lines
 curl -si -H 'X-Request-ID: demo-1' localhost:8000/api/personas | grep -i x-request-id
-docker compose logs --no-log-prefix app | grep demo-1
+docker compose logs --no-log-prefix backend | grep demo-1
 curl -s localhost:8000/metrics | grep ^da_
 
 # dashboard: http://localhost:3000  (admin / admin), Dashboards, "Devil's Advocate"
@@ -89,7 +89,7 @@ On a server, reach Grafana through SSH: `ssh -L 3000:localhost:3000 deploy@HOST`
 
 ## What was tested on the finished version, and what was not
 
-Tested: log lines from a real debate all parse as JSON with a request ID; Prometheus scrapes the app; the dashboard
+Tested: log lines from a real debate all parse as JSON with a request ID; Prometheus scrapes the backend; the dashboard
 shows real data; the alert rule passes six simulated scenarios with `promtool`; the load test ran at 1, 2, 4 and 8
 users with the real model (twice) and 50, 100 and 200 with a mocked one.
 
@@ -101,8 +101,8 @@ contact point, which needs an address to send to.
 
 ## Check by hand when all members are merged
 
-- [ ] `docker compose up -d` without a profile still starts only 4 containers.
-- [ ] Every line of `docker compose logs --no-log-prefix app` is JSON with a `request_id`.
+- [ ] `docker compose up -d` without a profile still starts only 5 containers.
+- [ ] Every line of `docker compose logs --no-log-prefix backend` is JSON with a `request_id`.
 - [ ] The `demo-1` commands above show the same ID in the response header and in the log.
 - [ ] `curl localhost:8000/metrics | grep ^da_` lists all the metrics in the table.
 - [ ] The dashboard has numbers in every panel after one debate (graphs need a minute or two).

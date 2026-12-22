@@ -18,7 +18,7 @@ model, so do it when your computer is not busy.
 | 2 | Switch the firewall on | `ansible/playbook.yml` 132 | 15 min | `make check-m4-t2` |
 | 3 | Finish rollback.sh | `scripts/rollback.sh` 24 | 10 min | `make check-m4-t3` |
 | 4 | Backup every night | `ansible/playbook.yml` 139 | 5 min | `make check-m4-t4` |
-| 5 | Site address for HTTPS | `deploy/nginx/site.conf.template` 7 | 5 min | `make check-m4-t5` |
+| 5 | Site address for HTTPS | `frontend/nginx/site.conf.template` 6 | 5 min | `make check-m4-t5` |
 | 6 | Load test | `loadtest/debate.js` 12; `loadtest/RESULTS.md` 53 | 20 min | `make check-m4-t6` |
 
 All six at once: `make check-m4`. Without `make` (Windows): `python scripts/check.py m4-t1` or `m4`.
@@ -79,7 +79,7 @@ for every minute of that hour. Choose an hour from 0 to 5.
 
 ### Task 5: Site address for HTTPS
 
-**Where:** `deploy/nginx/site.conf.template`, line 7
+**Where:** `frontend/nginx/site.conf.template`, line 6
 
 **What to do:** `server_name` is the name of our site, and it is still the placeholder `todo.invalid`. Replace it with the domain
 from the settings. nginx asks Let's Encrypt for a certificate for exactly this name, so without it there is no valid HTTPS.
@@ -99,10 +99,10 @@ variable is `DOMAIN`. Keep the `;` at the end of the line.
 **Hint:** Start with 2 users and 3 minutes. Start the app with `docker compose up -d` and wait until the page says the model
 is ready. Then:
 ```bash
-docker run --rm -i --network container:devils-advocate-app-1 \
+docker run --rm -i --network container:devils-advocate-frontend-1 \
   grafana/k6:2.4.0 run - < loadtest/debate.js
 ```
-(In PowerShell: `Get-Content loadtest/debate.js | docker run --rm -i --network container:devils-advocate-app-1
+(In PowerShell: `Get-Content loadtest/debate.js | docker run --rm -i --network container:devils-advocate-frontend-1
 grafana/k6:2.4.0 run -`.) The run takes longer than the duration, because started debates may finish. k6 prints
 `debates_completed`, `objection_seconds` with `p(95)`, and `checks_succeeded`. A red cross at `p(95)<30` is a
 result, not a mistake: it means your computer is too slow for that many users. Write down what you measured.
@@ -129,8 +129,10 @@ members: read [monitoring.md](monitoring.md) too. How the app itself works is in
   it. That is why the playbook sets `APP_BIND=127.0.0.1`: only nginx's 80 and 443 face the internet.
 - **nginx sends every word on at once** (`proxy_buffering off`). By default it collects an answer first, and the live
   objections would arrive in one block.
-- **`TRUST_PROXY=true` behind nginx only.** Otherwise every visitor shares nginx's IP in the rate limit. Without a
-  proxy it must stay false, or anyone could fake the `X-Forwarded-For` header.
+- **The backend believes the frontend about the visitor's address** (`TRUST_PROXY`). Otherwise every visitor shares
+  nginx's address in the rate limit. That is safe only because nobody else can reach the backend: it has no port.
+- **HTTPS is a second file, `compose.https.yml`.** It only opens the ports 80 and 443. On a laptop they are often in use,
+  so they are off by default. On the server, `COMPOSE_FILE` in `.env` switches the file on for every command.
 - **The `deploy` user has no sudo**, but membership of the `docker` group is close to root access. Protect its key.
 
 ## Everything in your area (finished version)
@@ -140,8 +142,8 @@ members: read [monitoring.md](monitoring.md) too. How the app itself works is in
 | 1 | Deploy a given tag to any Linux host over SSH | `scripts/deploy.sh` | Copies config, pulls the tag, restarts, waits for healthy, puts the old tag back if it fails |
 | 2 | Prepare a fresh host | `ansible/playbook.yml` | Docker, ufw firewall, `deploy` user, first `.env`, nightly backup cron |
 | 3 | Return to the previous tag | `scripts/rollback.sh` | Reads the recorded previous tag and deploys it again |
-| 4 | Nightly backup and tested restore | `scripts/backup.sh`, `scripts/restore.sh` | `pg_dump` while the app runs, completeness check, 14 days kept |
-| 5 | HTTPS with automatic certificates | `deploy/nginx/`, profile `proxy` | nginx gets and renews the certificate for `DOMAIN` |
+| 4 | Nightly backup and tested restore | `scripts/backup.sh`, `scripts/restore.sh` | `pg_dump` while people play, completeness check, 14 days kept |
+| 5 | HTTPS with automatic certificates | `frontend/nginx/`, `compose.https.yml` | nginx gets and renews the certificate for `DOMAIN` |
 
 ## Commands to demonstrate
 
@@ -163,7 +165,7 @@ scripts/backup.sh
 scripts/restore.sh backups/debates-<time>.sql.gz --yes
 
 # HTTPS on your own machine
-docker compose --profile proxy up -d
+docker compose -f docker-compose.yml -f compose.https.yml up -d
 curl -k https://localhost/health
 ```
 
@@ -172,13 +174,13 @@ If the GHCR package is private, log in once on the host: `docker login ghcr.io`,
 ## Five questions a teacher might ask
 
 1. **What happens if the new version is broken?**
-   The script waits up to 120 s for healthy. If that fails it prints the app's logs, restores the previous tag in
+   The script waits up to 120 s for healthy. If that fails it prints the logs, restores the previous tag in
    `.env`, starts it, and exits 1. There is a short outage during the attempt, because one container replaces another.
 2. **How would you get zero downtime?**
-   Run two app containers behind nginx and replace them one at a time. PostgreSQL is ready for that. The rate limit and
-   the "this debate is busy" note are kept in the memory of one app, so they would have to move first. For this project a few seconds of restart is acceptable.
+   Run two backend containers behind the frontend and replace them one at a time. PostgreSQL is ready for that. The rate limit and
+   the "this debate is busy" note are kept in the memory of one backend, so they would have to move first. For this project a few seconds of restart is acceptable.
 3. **How does nginx get a certificate by itself?**
-   Its ACME module talks to Let's Encrypt (`deploy/nginx/certificate.sh` switches it on): it proves control of the domain by answering a challenge on port 80,
+   Its ACME module talks to Let's Encrypt (`frontend/nginx/certificate.sh` switches it on): it proves control of the domain by answering a challenge on port 80,
    stores the certificate in the `nginx_certificates` volume and renews it before it expires. For `localhost` that is
    not possible, so the same script makes a self-signed certificate, and the browser warns.
 4. **How do you know the backup works?**
@@ -196,7 +198,8 @@ If the GHCR package is private, log in once on the host: `docker login ghcr.io`,
 | Image that crashes on start, tag that does not exist | Both: exit 1, and the previous version was running again |
 | Backup, add debates, restore | 1 debate backed up, 3 in the database, 1 after the restore; the 3 were saved first |
 | Restore from a damaged file, restore without `--yes` | Refused, database unchanged |
-| Database stopped while the app runs | A clear error message; works again by itself after the database is back |
+| Database stopped while people play | A clear error message; works again by itself after the database is back |
+| Backend stopped, then replaced | The page still opens and says that the backend does not answer; works again by itself |
 | Ansible playbook | Run twice in an Ubuntu 24.04 container with systemd: first 14 changes, second 0 |
 | nginx on `localhost` | HTTPS answers, HTTP redirects, `/metrics` is 404, tokens still stream one by one |
 | Automatic certificate | With Pebble, the test server of Let's Encrypt: nginx got the certificate by itself |

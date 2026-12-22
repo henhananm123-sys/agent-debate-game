@@ -7,7 +7,6 @@ rm -f /etc/nginx/conf.d/acme.conf
 if [ "$DOMAIN" = localhost ]; then
   if [ ! -s "$store/localhost.crt" ]; then
     echo "making a self-signed certificate for localhost"
-    command -v openssl >/dev/null || apk add --no-cache --quiet openssl
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
       -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
       -keyout "$store/localhost.key" -out "$store/localhost.crt" 2>/dev/null

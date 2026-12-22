@@ -228,13 +228,13 @@ def m1_t5():
 def m2_t1():
     """Private network"""
     services = compose()["services"]
-    for name in ("app", "db", "gateway", "ollama"):
+    for name in ("frontend", "backend", "db", "gateway", "ollama"):
         nets = list(services[name].get("networks") or {})
         need(nets == ["private"], f"{name} is on network '{', '.join(nets)}', it must be on 'private'")
-    for name in ("db", "gateway", "ollama"):
+    for name in ("backend", "db", "gateway", "ollama"):
         need(not services[name].get("ports"), f"{name} publishes a port to the host, so people outside can reach it")
-    need(services["app"].get("ports"), "app must keep its port, or nobody can open the page")
-    return "all four services are on 'private', only app has a port"
+    need(services["frontend"].get("ports"), "frontend must keep its port, or nobody can open the page")
+    return "all five services are on 'private', only frontend has a port"
 
 
 def m2_t2():
@@ -272,10 +272,10 @@ def m2_t3():
 def m2_t4():
     """Restart policy and memory limits"""
     services = compose()["services"]
-    for name in ("app", "ollama"):
+    for name in ("backend", "ollama"):
         policy = services[name].get("restart", "no")
         need(policy in ("unless-stopped", "always"), f"{name} has restart policy '{policy}', so it stays down after a reboot")
-    for name in ("app", "ollama"):
+    for name in ("backend", "ollama"):
         need(int(services[name].get("mem_limit") or 0) > 0, f"{name} has no mem_limit")
     need(int(services["ollama"]["mem_limit"]) >= 3 * 2**30, "ollama needs at least 3g, or the default model does not fit")
     return "both services restart by themselves and have a memory limit"
@@ -284,13 +284,13 @@ def m2_t4():
 def m2_t5():
     """Profiles"""
     services = compose()["services"]
-    for name, profile in (("nginx", "proxy"), ("prometheus", "monitoring"), ("grafana", "monitoring")):
+    for name, profile in (("prometheus", "monitoring"), ("grafana", "monitoring")):
         got = services[name].get("profiles") or []
         need(got == [profile], f"{name} has profile '{', '.join(got) or 'none'}', it must be '{profile}'")
     default = sorted(n for n, s in services.items() if not s.get("profiles"))
-    need(default == ["app", "db", "gateway", "ollama"],
-         f"a normal start has {', '.join(default)}, it must be only app, db, gateway and ollama")
-    return "nginx is in 'proxy', prometheus and grafana are in 'monitoring'"
+    need(default == ["backend", "db", "frontend", "gateway", "ollama"],
+         f"a normal start has {', '.join(default)}, it must be only frontend, backend, db, gateway and ollama")
+    return "prometheus and grafana are in 'monitoring'"
 
 
 # ---------------------------------------------------------------- member 3: pipeline
@@ -321,9 +321,10 @@ def m3_t3():
 
 def m3_t4():
     """Trivy scan"""
-    step = find_step(CI, "scan", r"scripts/scan\.sh|trivy", "job 'scan' builds the image but has no Trivy step")
+    step = find_step(CI, "scan", r"scripts/scan\.sh|trivy", "job 'scan' builds the images but has no Trivy step")
     if "scripts/scan.sh" in step:
-        need("devils-advocate:ci" in step, "give scan.sh the image this job just built, devils-advocate:ci")
+        for image in ("devils-advocate:ci", "devils-advocate-frontend:ci"):
+            need(image in step, f"give scan.sh both images this job just built, {image} is missing")
         need("--severity CRITICAL --exit-code 1" in code("scripts/scan.sh"), "scan.sh no longer fails on CRITICAL")
     else:
         need("CRITICAL" in step and re.search(r"exit-code\W+1", step), "the step does not fail on CRITICAL (exit code 1)")
@@ -421,10 +422,10 @@ def m4_t5():
     docker_needed()
     # Fill in the template the way the real container does, then let nginx read the result.
     script = ("cat > /tmp/t && envsubst '$DOMAIN' < /tmp/t > /etc/nginx/conf.d/default.conf"
-              " && touch /etc/nginx/certificate.conf && sed -i 's/listen 443 ssl/listen 443/' /etc/nginx/conf.d/default.conf"
+              " && sed -i -e '/include/d' -e 's/listen 443 ssl/listen 443/' /etc/nginx/conf.d/default.conf"
               " && nginx -T")
     r = run(["docker", "run", "--rm", "-i", "-e", "DOMAIN=check.example.com", "--entrypoint", "sh",
-             "nginx:1.31.11-alpine", "-c", script], input=read("deploy/nginx/site.conf.template").encode(), timeout=300)
+             "nginx:1.31.11-alpine", "-c", script], input=read("frontend/nginx/site.conf.template").encode(), timeout=300)
     need(r.returncode == 0, f"nginx cannot read the file: {last_line(r)}")
     names = re.findall(r"^\s*server_name\s+([^;]*);", r.stdout.decode(), re.M)
     need("check.example.com" in names, "server_name does not use the DOMAIN variable, so nginx gets no certificate for your domain")
@@ -484,9 +485,9 @@ def m2_t6():
     part = code(path).split("scrape_configs:", 1)[-1]
     targets = re.findall(r"[\w.-]+:\d+\b", part)
     need(targets, "the targets list is empty, so Prometheus collects nothing")
-    need("app:8000" in targets, f"the target is {', '.join(targets)}, use the compose service name and the container port")
-    need(re.search(r"job_name:\s*[\"']?app\b", part), "keep 'job_name: app', the alert rule filters on it")
-    return "Prometheus scrapes app:8000"
+    need("backend:8000" in targets, f"the target is {', '.join(targets)}, use the compose service name and the container port")
+    need(re.search(r"job_name:\s*[\"']?backend\b", part), "keep 'job_name: backend', the alert rule filters on it")
+    return "Prometheus scrapes backend:8000"
 
 
 def m1_t6():
@@ -550,7 +551,7 @@ FILES = {  # where the TODO marker of each task is
     "m4-t2": [PLAYBOOK],
     "m4-t3": ["scripts/rollback.sh"],
     "m4-t4": [PLAYBOOK],
-    "m4-t5": ["deploy/nginx/site.conf.template"],
+    "m4-t5": ["frontend/nginx/site.conf.template"],
     "m4-t6": ["loadtest/debate.js", "loadtest/RESULTS.md"],
 }
 
