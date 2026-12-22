@@ -1,143 +1,398 @@
-# Design document: Devil's Advocate
+# Devil's Advocate: design document
 
-You type a decision you are about to make. An AI opponent attacks it three times, you defend it three times, and an AI
-judge gives your defense a score out of 40.
+**Tell the app a decision you want to make. An AI attacks it three times, you defend it three times, and an AI judge
+gives your defense a score out of 40.**
 
-1. [User experience](#1-user-experience): the [flow](#11-flow) and the [screens](#12-screens)
-2. [Technical design](#2-technical-design): the [containers diagram](#21-containers-diagram) and the
-   [detail design of each part](#22-detail-design-of-each-part), with the [API](#a-api)
+<table>
+<tr>
+<th width="33%">1. Write your decision</th>
+<th width="33%">2. Defend it, 3 rounds</th>
+<th width="33%">3. Get your score</th>
+</tr>
+<tr>
+<td valign="top"><img src="screens/1-start.png" alt="Start screen: a decision is filled in and an opponent is chosen"></td>
+<td valign="top"><img src="screens/2-debate.png" alt="Debate screen in round 2: objections and defenses"></td>
+<td valign="top"><img src="screens/3-verdict.png" alt="Verdict screen: 26 out of 40, four scores and comments"></td>
+</tr>
+</table>
+
+## The project in one minute
+
+| Question | Answer |
+|---|---|
+| What is it for? | To find the weak points of a decision before you make it |
+| What runs? | Two containers: **app** (web page and rules) and **ollama** (the AI model) |
+| Does it cost money? | No. The AI runs on our own computer, without an account or a key |
+| Where is the data? | In one SQLite file that stays when the containers are replaced |
+| How does new code get out? | GitHub tests it, builds an image, and a script puts it on the server |
+| How do we know it works? | Health checks, logs, a dashboard and an alert |
+
+**Where to find what**
+
+| You have | Read |
+|---|---|
+| 1 minute | This page up to here |
+| 5 minutes | [Part 1: User experience](#part-1-user-experience) and the [containers diagram](#containers-diagram) |
+| 20 minutes | All of [Part 2: Technical design](#part-2-technical-design), with the [API](#a-the-api) |
+| A word you do not know | [Words used here](#words-used-here) |
+
+The colors mean the same in every picture:
+🟨 the user 🟦 our app 🟪 the AI 🟩 saved data 🟥 safety ⬜ optional
 
 This document describes the finished version (branch `solution`).
 
-## 1. User experience
+---
 
-### 1.1 Flow
+# Part 1: User experience
 
-```mermaid
-flowchart TD
-    A[Open the page] --> B{Is the AI model ready?}
-    B -- no --> W[Banner shows the download progress] --> B
-    B -- yes --> C[Write a decision and choose an opponent]
-    C --> D{Is the decision safe to debate?}
-    D -- no --> S[Safety screen: a supportive message, no game]
-    D -- yes --> E[The opponent writes an objection, word by word]
-    E --> F[You write your defense]
-    F --> G{Is the defense safe?}
-    G -- no --> S
-    G -- "yes, round 1 or 2" --> E
-    G -- "yes, round 3" --> H[The judge reads the whole debate]
-    H --> I[Verdict: score out of 40 and advice]
-    I --> J[History and leaderboard]
-    I --> C
-    S --> C
-```
+## Flow
 
-The rules:
+![Flow: you write a decision, the AI attacks, you defend, for three rounds, then the AI judges](pictures/flow.svg)
 
-- One debate is always 3 rounds. One round is one objection and one defense.
-- There are three opponents: the Skeptical Investor (money and risk), the Worried Parent (safety and regret) and the
-  Ruthless Lawyer (logic holes and contradictions).
+The same flow with a real debate:
+
+| Step | Who | What happened |
+|---|---|---|
+| 1 | You | "I want to quit my job and start my own web design company." Opponent: Skeptical Investor |
+| 2 | AI | "This plan is woefully unprepared for the financial realities of self-employment..." |
+| 3 | You | "I saved 18 months of living costs in a separate account, so one bad year does not put my rent at risk." |
+| | | *Steps 2 and 3 happen two more times* |
+| 4 | AI | **26 out of 40.** Strongest moment: the 18 months of savings. Weakest: only 3 customers |
+
+**The rules**
+
+- A debate always has 3 rounds. One round is one objection and one defense.
+- You choose one of three opponents:
+
+| Opponent | Attacks |
+|---|---|
+| Skeptical Investor | Money and risk |
+| Worried Parent | Safety and regret |
+| Ruthless Lawyer | Logic holes and contradictions |
+
 - There are no accounts. Everyone who can open the page sees the same history and leaderboard.
 
-### 1.2 Screens
+## Screens
 
-It is one web page with five views. The page shows one view and hides the others.
+It is one web page with five screens. The page shows one and hides the others.
 
-| Screen | What the user sees | What the user can do | What comes next |
+| Screen | You see | You can do | Next |
 |---|---|---|---|
-| 1. Start | Text field (500 characters), three opponents | Write a decision, press **Start the debate** | Debate, or Safety |
-| 2. Debate | The decision, "Round 1 of 3", the messages | Write a defense (1000 characters), press **Send defense** | Next round, Verdict, or Safety |
-| 3. Verdict | Total out of 40, four scores, strongest and weakest moment | Read the full debate, press **Defend another decision** | Start |
-| 4. History | Top 10 leaderboard and past debates | Click a debate to see its verdict again | Verdict |
-| 5. Safety | A supportive message | Go back | Start |
+| **1. Start** | A text field and three opponents | Write a decision (500 characters), press **Start the debate** | 2 or 5 |
+| **2. Debate** | The messages and "Round 1 of 3" | Write a defense (1000 characters), press **Send defense** | 2, 3 or 5 |
+| **3. Verdict** | The total, four scores, strongest and weakest moment | Read the debate again, press **Defend another decision** | 1 |
+| **4. History** | The top 10 and all past debates | Click a debate to see its verdict | 3 |
+| **5. Safety** | A supportive message instead of a game | Go back | 1 |
 
-**1. Start**
+Screens 1 to 3 are at the top of this page. These are the other two:
 
-![Start screen: a decision is filled in and an opponent is chosen](screens/1-start.png)
+<table>
+<tr>
+<th width="50%">4. History</th>
+<th width="50%">5. Safety</th>
+</tr>
+<tr>
+<td valign="top"><img src="screens/4-history.png" alt="History screen: leaderboard and past debates (test data)"></td>
+<td valign="top"><img src="screens/5-safety.png" alt="Safety screen: a supportive message instead of a debate"></td>
+</tr>
+</table>
 
-**2. Debate**
-
-![Debate screen in round 2: objections of the opponent and the defense of the user](screens/2-debate.png)
-
-**3. Verdict**
-
-![Verdict screen: total score, four scores and the judge's comments](screens/3-verdict.png)
-
-**4. History**
-
-<img src="screens/4-history.png" width="420" alt="History screen: leaderboard and past debates (test data)">
-
-**5. Safety**
-
-![Safety screen: a supportive message instead of a debate](screens/5-safety.png)
-
-What the user sees when something goes wrong:
+**When something goes wrong, the user sees:**
 
 | Problem | On the screen |
 |---|---|
-| The model is still loading | A banner with the progress; the start button is disabled |
-| The opponent stops in the middle of an answer | "The opponent lost its train of thought." and a **Try again** button |
-| The judge fails | The error message and a **Try again** button; the debate is not lost |
+| The AI model is still loading | A banner with the progress. The start button is off until it is ready |
+| The opponent stops in the middle | "The opponent lost its train of thought." and a **Try again** button |
+| The judge fails | The reason and a **Try again** button. The debate is not lost |
 | Too many requests | "Too many requests, slow down." |
 
-## 2. Technical design
+---
 
-### 2.1 Containers diagram
+# Part 2: Technical design
 
-```mermaid
-flowchart LR
-    U([User's browser])
-    subgraph host[One server, Docker Compose]
-        subgraph net[network: private]
-            C["caddy<br/>HTTPS<br/><i>profile: proxy</i>"]
-            A["<b>app</b><br/>Python, FastAPI<br/>web page, API, rules"]
-            O["<b>ollama</b><br/>AI model llama3.2:3b"]
-            P["prometheus<br/>collects numbers<br/><i>profile: monitoring</i>"]
-            G["grafana<br/>dashboard<br/><i>profile: monitoring</i>"]
-        end
-        V1[("app_data<br/>SQLite file")]
-        V2[("ollama_models<br/>about 2 GB")]
-    end
-    U -- "port 8000" --> A
-    U -. "ports 80, 443" .-> C
-    C -.-> A
-    A -- "port 11434" --> O
-    A --- V1
-    O --- V2
-    P -. "GET /metrics" .-> A
-    G -.-> P
+## Containers diagram
+
+![Containers: the browser talks to the app, the app talks to ollama. Caddy, prometheus and grafana are optional](pictures/containers.svg)
+
+**Read it like this:** the browser talks only to **app**. The app asks **ollama** for every AI answer. Nobody outside
+can reach ollama. The two green boxes stay when a container is replaced.
+
+| Container | Its job | Open to the outside | Saved in | Limits |
+|---|---|---|---|---|
+| 🟦 **app** | Web page, API, rules, database | Port 8000 | `app_data` | 256 MB, 1 CPU |
+| 🟪 **ollama** | Runs the AI model | Nothing | `ollama_models` | 4 GB, 2 CPUs |
+| ⬜ caddy | HTTPS in front of the app | Ports 80 and 443 | `caddy_data`, `caddy_config` | 128 MB, 0.5 CPU |
+| ⬜ prometheus | Collects numbers, checks the alert | Nothing | `prometheus_data` | 512 MB, 0.5 CPU |
+| ⬜ grafana | Shows the dashboard | Port 3000, only on the server itself | `grafana_data` | 512 MB, 0.5 CPU |
+
+**Why two containers and not one?** The AI model needs much more memory than the app, and each can be restarted or
+replaced alone. To use another AI, we change the setting `LLM_BASE_URL`, not the code.
+
+## Detail design of each part
+
+Every part is explained the same way: what goes in, what comes out, what it does, and what can go wrong.
+
+| Part | In one sentence | Code | Who explains it |
+|---|---|---|---|
+| [A. The API](#a-the-api) | How the page talks to the app | `app/main.py` | Everybody |
+| [B. AI opponent and judge](#b-ai-opponent-and-judge) | One model, two roles | `app/prompts.py`, `app/judge.py`, `app/llm.py` | Everybody |
+| [C. Safety](#c-safety) | Dangerous topics are not a game | `app/safety.py` | Everybody |
+| [D. Database](#d-database) | Two tables in one file | `app/db.py` | Everybody |
+| [E. Image](#e-image) | The app packed into a box | `Dockerfile`, `.dockerignore`, `Makefile` | Member 1 |
+| [F. Compose and settings](#f-compose-and-settings) | Start everything with one command | `docker-compose.yml`, `.env.example`, `app/config.py` | Member 2 |
+| [G. Pipeline](#g-pipeline) | GitHub tests every change | `.github/workflows/`, `scripts/smoke.sh`, `scripts/scan.sh` | Member 3 |
+| [H. Deployment](#h-deployment) | Put it on a server, and go back if it breaks | `scripts/`, `ansible/`, `deploy/Caddyfile` | Member 4 |
+| [I. Monitoring](#i-monitoring) | See if it works | `app/observability.py`, `monitoring/`, `loadtest/` | Shared by all four |
+
+---
+
+## A. The API
+
+A debate is only four calls. Calls 2 and 3 happen three times.
+
+| | Call | The user does | The app does |
+|---|---|---|---|
+| **1** | `POST /api/debates` | Presses "Start the debate" | Checks that the topic is safe, saves the debate |
+| **2** | `POST /api/debates/{id}/objection` | Reads | Asks the AI for an attack and shows it word by word |
+| **3** | `POST /api/debates/{id}/reply` | Presses "Send defense" | Checks and saves the defense |
+| **4** | `POST /api/debates/{id}/verdict` | Waits for the score | Asks the AI for scores, checks them, adds them up |
+
+Each call is explained below with its **request**, **response**, **actions** and **errors**.
+
+### Call 1: start a debate
+
+`POST /api/debates`
+
+**Request**
+
+```json
+{
+  "decision": "I want to quit my job and start my own web design company.",
+  "persona": "investor"
+}
 ```
 
-Normal lines are the default start (`docker compose up`): exactly two containers. Dotted lines are optional.
+`decision` has 1 to 500 characters. `persona` is `investor`, `parent` or `lawyer`.
 
-| Container | Job | Port open to the outside | Data | Limits |
-|---|---|---|---|---|
-| `app` | Web page, API, rules, database | 8000 | `app_data` | 256 MB, 1 CPU |
-| `ollama` | Runs the AI model | none | `ollama_models` | 4 GB, 2 CPUs |
-| `caddy` | HTTPS in front of the app | 80, 443 | `caddy_data`, `caddy_config` | 128 MB, 0.5 CPU |
-| `prometheus` | Collects numbers, checks the alert rule | none | `prometheus_data` | 512 MB, 0.5 CPU |
-| `grafana` | Shows the dashboard | 3000, only on the server itself | `grafana_data` | 512 MB, 0.5 CPU |
+**Response**
 
-Why two containers and not one: the model needs much more memory than the app, and each part can be restarted, updated
-or replaced alone. Setting `LLM_BASE_URL` to another address swaps the model without changing code.
+```json
+{"id": "98aa01cb", "status": "active", "safety_message": null}
+```
 
-### 2.2 Detail design of each part
+The page needs this `id` for the next calls. (Real ones are longer: 32 characters.) If the topic is dangerous, there
+is no debate and no `id`:
 
-| Part | Code | Who explains it |
+```json
+{"id": null, "status": "safety", "safety_message": "I'm not going to debate this one..."}
+```
+
+**Actions**
+
+1. Look for dangerous topics with a list of keywords.
+2. Ask the AI one YES or NO question: is this dangerous?
+3. Save the debate and return its `id`. A dangerous decision is never saved.
+
+**Errors**
+
+| Code | Why |
+|---|---|
+| `503` | The AI model is not ready yet |
+| `502` | The AI did not answer |
+
+### Call 2: get an objection
+
+`POST /api/debates/{id}/objection`
+
+**Request:** no body. The `id` is in the address.
+
+**Response:** a live stream, so the user sees the words appear. Each line is one piece:
+
+```
+data: {"type": "token", "text": "This "}
+data: {"type": "token", "text": "plan "}
+data: {"type": "done", "round": 1, "text": "This plan is woefully unprepared..."}
+```
+
+**Actions**
+
+1. Check that it is the opponent's turn.
+2. Send the opponent's role, the decision and all messages so far to the AI.
+3. Pass every word to the page at once, and stop after 80 words.
+4. Save the objection.
+
+**Errors**
+
+| Code | Why |
+|---|---|
+| `404` | There is no debate with this `id` |
+| `409` | It is not the opponent's turn, or this debate is already waiting for the AI |
+| `503` | The AI model is not ready yet |
+| `{"type": "error"}` in the stream | The AI stopped in the middle. Nothing is saved, so the user can try again |
+
+The last one has no error code of its own: the code `200` was already sent before the first word.
+
+### Call 3: send your defense
+
+`POST /api/debates/{id}/reply`
+
+**Request**
+
+```json
+{"text": "I saved 18 months of living costs in a separate account..."}
+```
+
+`text` has 1 to 1000 characters.
+
+**Response**
+
+```json
+{"next": "objection", "safety_message": null}
+```
+
+`next` tells the page what to do now:
+
+| `next` | When |
+|---|---|
+| `objection` | After rounds 1 and 2 |
+| `verdict` | After round 3 |
+| `safety` | The text is about something dangerous. The debate ends |
+
+**Actions**
+
+1. Check that it is the user's turn.
+2. Look for dangerous topics with the list of keywords.
+3. Save the defense. If it is dangerous, do not save the text, and end the debate.
+
+**Errors**
+
+| Code | Why |
+|---|---|
+| `404` | There is no debate with this `id` |
+| `409` | It is not the user's turn, for example `debate is waiting for: objection` |
+
+### Call 4: get the verdict
+
+`POST /api/debates/{id}/verdict`
+
+**Request:** no body.
+
+**Response**
+
+```json
+{
+  "scores": {"addressed_objections": 6, "evidence": 7, "logic": 5, "composure": 8},
+  "total": 26,
+  "strongest_moment": "The user's defense about having a safety net of 18 months...",
+  "weakest_moment": "The user's assertion that having 3 paying customers...",
+  "unanswered_objection": "The lack of diversity in their client base...",
+  "verdict": "The user's defense provided some relevant and practical evidence, but..."
+}
+```
+
+**Actions**
+
+1. If this debate has a verdict already, return it again.
+2. Send the whole debate to the AI and ask for scores as JSON.
+3. Check the answer. If it is wrong, ask one more time.
+4. Add up the total: 6 + 7 + 5 + 8 = 26.
+5. Save the verdict and count the debate as completed.
+
+**Errors**
+
+| Code | Why |
+|---|---|
+| `404` | There is no debate with this `id` |
+| `409` | The 3 rounds are not finished, or the judge is already working on it |
+| `503` | The AI model is not ready yet |
+| `502` | The AI did not answer, or its answer was wrong twice. The debate is kept, so the user can try again |
+
+### The other addresses
+
+These only read. They have no request body.
+
+| Address | Response | Action | Errors |
+|---|---|---|---|
+| `GET /api/debates/{id}` | One debate with all its messages | Read it from the database | `404` |
+| `GET /api/history` | The newest 50 finished debates | Read, newest first | |
+| `GET /api/leaderboard` | The best 10 debates | Read, highest total first | |
+| `GET /api/personas` | The three opponents | Return the fixed list | |
+| `GET /health` | Is the app running, is the AI ready? | Return the status | |
+| `GET /metrics` | Numbers for Prometheus, as text | Return the counters | From outside, Caddy answers `404` |
+
+<details>
+<summary><b>Show example responses of these addresses</b></summary>
+
+`GET /api/debates/{id}`: `role` is `agent` or `user`, `next` says what the debate is waiting for, and `verdict` and
+`total` are `null` until the end.
+
+```json
+{
+  "id": "98aa01cb",
+  "decision": "I want to quit my job and start my own web design company.",
+  "persona": "investor",
+  "status": "active",
+  "total": null,
+  "created_at": 1797948777.7,
+  "verdict": null,
+  "messages": [{"role": "agent", "round": 1, "content": "This plan is woefully unprepared..."}],
+  "next": "reply"
+}
+```
+
+`GET /api/history` and `GET /api/leaderboard`:
+
+```json
+[{"id": "98aa01cb", "decision": "I want to quit my job...", "persona": "investor", "total": 26, "created_at": 1797948777.7}]
+```
+
+`GET /api/personas`:
+
+```json
+[{"id": "investor", "name": "Skeptical Investor", "focus": "money and risk"}]
+```
+
+`GET /health` answers `200` even while the AI model is loading, because the app itself is fine:
+
+```json
+{"status": "ok", "model_ready": true, "model_status": "ready", "model": "llama3.2:3b", "detail": ""}
+```
+
+</details>
+
+### All errors in one table
+
+Every error has the same shape: `{"detail": "debate is waiting for: reply"}`
+
+| Code | In simple words | Example |
 |---|---|---|
-| [A. API](#a-api) | `app/main.py` | everybody |
-| [B. AI opponent and judge](#b-ai-opponent-and-judge) | `app/prompts.py`, `app/judge.py`, `app/llm.py` | everybody |
-| [C. Safety](#c-safety) | `app/safety.py` | everybody |
-| [D. Database](#d-database) | `app/db.py` | everybody |
-| [E. Image](#e-image) | `Dockerfile`, `.dockerignore`, `Makefile` | member 1 |
-| [F. Compose and settings](#f-compose-and-settings) | `docker-compose.yml`, `.env.example`, `app/config.py` | member 2 |
-| [G. Pipeline](#g-pipeline) | `.github/workflows/`, `scripts/smoke.sh`, `scripts/scan.sh` | member 3 |
-| [H. Deployment](#h-deployment) | `scripts/`, `ansible/`, `deploy/Caddyfile` | member 4 |
-| [I. Monitoring](#i-monitoring) | `app/observability.py`, `monitoring/`, `loadtest/` | shared by all four |
+| `404` | This does not exist | A wrong debate `id` |
+| `409` | Not now | Sending a defense before the objection |
+| `422` | Your input is wrong | An empty decision, or an opponent that does not exist. `detail` is a list of reasons |
+| `429` | Too fast | More than 60 calls per minute from one address. `Retry-After` says how many seconds to wait |
+| `502` | The AI failed | No answer, or a wrong answer twice |
+| `503` | The AI is not ready yet | The model is still downloading |
 
-### A. API
+`429` can happen on every `/api/` address, and `422` on calls 1 and 3.
 
-One debate, from start to end:
+### Whose turn is it?
+
+The app decides, not the browser. It counts the saved messages, so nobody can skip a round or answer twice. That is
+where error `409` comes from.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> objection: start
+    objection --> reply: AI attacked
+    reply --> objection: round 1, 2
+    reply --> verdict: round 3
+    verdict --> done: scored
+    reply --> safety: dangerous
+```
+
+<details>
+<summary><b>Show every message of one debate, from start to end</b></summary>
 
 ```mermaid
 sequenceDiagram
@@ -145,157 +400,71 @@ sequenceDiagram
     participant A as app
     participant D as SQLite
     participant O as ollama
-    U->>A: POST /api/debates
+    U->>A: 1. POST /api/debates
     A->>A: keyword safety check
     A->>O: "Is this dangerous? YES or NO"
     O-->>A: NO
     A->>D: save the debate
     A-->>U: id
     loop 3 rounds
-        U->>A: POST /api/debates/{id}/objection
-        A->>O: persona, decision and messages so far
+        U->>A: 2. POST /api/debates/{id}/objection
+        A->>O: role, decision and messages so far
         O-->>A: words, one by one
         A-->>U: the same words, live
         A->>D: save the objection
-        U->>A: POST /api/debates/{id}/reply
+        U->>A: 3. POST /api/debates/{id}/reply
         A->>A: keyword safety check
-        A->>D: save the reply
+        A->>D: save the defense
     end
-    U->>A: POST /api/debates/{id}/verdict
+    U->>A: 4. POST /api/debates/{id}/verdict
     A->>O: the whole debate, "score this as JSON"
     O-->>A: JSON
-    A->>A: check the JSON, compute the total
+    A->>A: check the JSON, add up the total
     A->>D: save the verdict
     A-->>U: scorecard
 ```
 
-All requests and responses are JSON, except the live objection. Every error is JSON with one field, `detail`:
+</details>
 
-```json
-{"detail": "debate is waiting for: reply"}
-```
+---
 
-Two errors are possible on **every** `/api/` address and are not repeated below:
+## B. AI opponent and judge
 
-- `429` more than 60 requests per minute from one IP address. The header `Retry-After` says how many seconds to wait.
-- `422` a field is missing, too long or has a wrong value. Here `detail` is a list with the reason for each field.
-  Only requests with a body can get this error.
+**It is the same AI model with two different instructions.**
 
-#### A1. Start a debate: `POST /api/debates`
-
-| | |
-|---|---|
-| **Request** | `{"decision": "I will quit my job", "persona": "investor"}`<br/>`decision`: 1 to 500 characters. `persona`: `investor`, `parent` or `lawyer` |
-| **Response** | `200` `{"id": "98aa01...", "status": "active", "safety_message": null}`<br/>or, if it is not safe: `200` `{"id": null, "status": "safety", "safety_message": "I'm not going to debate this one..."}` |
-| **Actions** | 1. Look for dangerous topics with the keyword list. 2. Ask the model one YES/NO safety question. 3. Save the debate and return its `id`. An unsafe decision is never saved. |
-| **Errors** | `503` `model_loading`: the model is not ready<br/>`502` the model did not answer |
-
-#### A2. Get an objection: `POST /api/debates/{id}/objection`
-
-| | |
-|---|---|
-| **Request** | No body |
-| **Response** | `200`, a live stream (server-sent events), one event per piece of text:<br/>`data: {"type": "token", "text": "You "}`<br/>`data: {"type": "done", "round": 1, "text": "the whole objection"}` |
-| **Actions** | 1. Check that it is the opponent's turn. 2. Send the persona, the decision and all messages so far to the model. 3. Pass each word on at once. 4. Cut after 80 words. 5. Save the objection. |
-| **Errors** | `503` `model_loading`<br/>`404` `debate not found`<br/>`409` not the opponent's turn, or this debate is already waiting for the model<br/>**During the stream:** `data: {"type": "error", "detail": "The model failed to answer. Try again."}`. The status is still 200, because it was sent before the first word. Nothing is saved, so the user can try again. |
-
-#### A3. Send a defense: `POST /api/debates/{id}/reply`
-
-| | |
-|---|---|
-| **Request** | `{"text": "I have savings for 18 months"}`, 1 to 1000 characters |
-| **Response** | `200` `{"next": "objection", "safety_message": null}`<br/>`next` is `objection` after rounds 1 and 2, `verdict` after round 3, and `safety` if the text is not safe |
-| **Actions** | 1. Check that it is the user's turn. 2. Look for dangerous topics with the keyword list. 3. Save the reply. If it is not safe: do not save the text, and end the debate. |
-| **Errors** | `404` `debate not found`<br/>`409` `debate is waiting for: objection` (or `verdict`, `done`, `safety`) |
-
-#### A4. Get the verdict: `POST /api/debates/{id}/verdict`
-
-| | |
-|---|---|
-| **Request** | No body |
-| **Response** | `200`, the scorecard (example below) |
-| **Actions** | 1. If there is a verdict already, return it. 2. Send the whole debate to the model and ask for JSON. 3. Check the JSON; if it is wrong, ask once more. 4. Add up the total. 5. Save the verdict and count the debate as completed. |
-| **Errors** | `404` `debate not found`<br/>`409` the debate does not have 3 rounds yet, or the judge is already working on it<br/>`503` `model_loading`<br/>`502` the model did not answer, or its JSON was wrong twice. The debate is kept, so the user can try again. |
-
-```json
-{
-  "scores": {"addressed_objections": 4, "evidence": 6, "logic": 5, "composure": 7},
-  "total": 22,
-  "strongest_moment": "...",
-  "weakest_moment": "...",
-  "unanswered_objection": "...",
-  "verdict": "..."
-}
-```
-
-#### A5. Read one debate: `GET /api/debates/{id}`
-
-| | |
-|---|---|
-| **Request** | No body |
-| **Response** | `200` `{"id", "decision", "persona", "status", "total", "created_at", "verdict", "messages": [{"role", "round", "content"}], "next"}`<br/>`role` is `agent` or `user`. `next` says what the debate is waiting for. `verdict` and `total` are `null` until the end. |
-| **Actions** | Read the debate and its messages from the database |
-| **Errors** | `404` `debate not found` |
-
-#### A6. The small ones
-
-| Address | Request | Response | Actions | Errors |
-|---|---|---|---|---|
-| `GET /api/personas` | none | `[{"id": "investor", "name": "Skeptical Investor", "focus": "money and risk"}, ...]` | Return the fixed list | only `429` |
-| `GET /api/history` | none | The newest 50: `[{"id", "decision", "persona", "total", "created_at"}, ...]` | Read finished debates, newest first | only `429` |
-| `GET /api/leaderboard` | none | The best 10, same fields as history | Read finished debates, highest total first | only `429` |
-| `GET /health` | none | `{"status": "ok", "model_ready": true, "model_status": "ready", "model": "llama3.2:3b", "detail": ""}` | Say if the app runs and if the model is ready | None. It answers `200` while the model is still loading: the app itself is fine. |
-| `GET /metrics` | none | Plain text for Prometheus | Return the counters | None from the app. From outside, Caddy answers `404`. |
-
-#### Whose turn is it?
-
-The server decides, not the browser. It counts the saved messages, so nobody can skip a round or send two replies.
-
-```mermaid
-stateDiagram-v2
-    [*] --> objection: debate created
-    objection --> reply: objection saved
-    reply --> objection: reply saved, round 1 or 2
-    reply --> verdict: reply saved, round 3
-    verdict --> done: verdict saved
-    reply --> safety: unsafe reply
-    done --> [*]
-    safety --> [*]
-```
-
-### B. AI opponent and judge
-
-The same model plays both roles. Only the instructions (prompts) are different.
-
-| | Opponent | Judge |
+| | 🗡️ Opponent | ⚖️ Judge |
 |---|---|---|
-| **Input** | Persona, decision, all messages so far | Decision and the whole debate |
-| **Output** | One objection, at most 80 words, live | JSON with four scores and four texts |
-| **Actions** | Attack the weakest point, never repeat, never agree | Score each from 0 to 10: addressed objections, evidence, logic, composure |
-| **Creativity** (`temperature`) | 0.8, so every debate is different | 0.2, so scores are more stable |
-| **Errors** | Empty or broken answer: error event, nothing saved | Wrong JSON: ask once more, then `502` |
+| **In** | Its role, the decision, all messages so far | The decision and the whole debate |
+| **Out** | One objection, at most 80 words, live | Four scores and four short texts, as JSON |
+| **What it does** | Attacks the weakest point, never repeats, never agrees | Gives 0 to 10 for: addressed objections, evidence, logic, composure |
+| **Creativity** (`temperature`) | High (0.8), so every debate is different | Low (0.2), so scores are more stable |
+| **What can go wrong** | Empty or broken answer: error, nothing saved | Wrong JSON: ask once more, then `502` |
 
-- **The app adds up the total, not the model.** Small models make mistakes with numbers.
+Three things worth knowing:
+
+- **The app adds up the total, not the AI.** Small models make mistakes with numbers.
 - **The model loads in the background.** The app starts at once, downloads the model if it is missing, and tries again
   every 3 seconds until it is ready.
-- **One question at a time.** Ollama answers one question and the others wait. So more users means more waiting:
-  about 2 debates at the same time work well on a laptop.
+- **The AI answers one question at a time.** More users means more waiting. On a laptop, about 2 debates at the same
+  time work well.
 
-### C. Safety
+## C. Safety
+
+**Some topics need a person, not a game.**
 
 | | |
 |---|---|
-| **Input** | A decision or a defense |
-| **Output** | Safe, or one of four supportive messages: self-harm, harming others, medical, general |
-| **Actions** | 1. A keyword list, which works even when the model is not ready. 2. For the decision only: one YES/NO question to the model, for what the list missed. |
-| **Errors** | If the model fails on the question, the answer is `502` and no debate starts |
+| **In** | A decision or a defense |
+| **Out** | "Safe", or a supportive message. There are four: self-harm, harming others, medical, general |
+| **What it does** | 1. A list of keywords. It works even when the AI is not ready.<br>2. For the decision only: one YES or NO question to the AI, for what the list missed |
+| **What can go wrong** | The AI does not answer the question: `502`, and no debate starts |
 
-An unsafe decision or reply is not saved, because the history is public. Neither step is perfect: the list knows only
+A dangerous text is not saved, because everybody can see the history. Neither check is perfect: the list knows only
 its words, and a small model can be wrong.
 
-### D. Database
+## D. Database
 
-One SQLite file, `/data/debates.db`, on the volume `app_data`.
+**Two tables: one row per debate, one row per message.**
 
 ```mermaid
 erDiagram
@@ -321,80 +490,118 @@ erDiagram
 
 | | |
 |---|---|
-| **Input and output** | Only `app/db.py` talks to the file; the other code calls its functions |
-| **Actions** | Create the tables on first start, save each message at once, sort the history and leaderboard |
-| **Errors** | If the folder is not writable, the app cannot start. That is why the image gives `/data` to the app's user. |
+| **In and out** | Only `app/db.py` opens the file. The other code calls its functions |
+| **What it does** | Creates the tables on the first start, saves each message at once, sorts the history and the leaderboard |
+| **What can go wrong** | The folder is not writable: the app cannot start. So the image gives the folder to the app's user |
 
-Why SQLite: there is one app container and few writes, so a database server would be one more thing to run. The limit:
-a second app container cannot share the file.
+**Why SQLite?** There is one app container and little to write, so a database server would be one more thing to run.
+The price: a second app container cannot share the file.
 
-### E. Image
+---
 
-| | |
-|---|---|
-| **Input** | The `app/` folder and `requirements.txt`; `.dockerignore` keeps everything else out |
-| **Output** | One image of about 93 MB |
-| **Actions** | Install the packages in a first stage, copy only the result to the last stage, run as user 10001 (not root), call `/health` every 15 seconds |
-| **Errors** | Three failed health checks: Docker marks the container `unhealthy`, and a deploy stops |
+## E. Image
 
-More: [member1.md](member1.md)
-
-### F. Compose and settings
+**The app and everything it needs, packed into one file that runs the same everywhere.**
 
 | | |
 |---|---|
-| **Input** | `docker-compose.yml` and your settings in `.env` |
-| **Output** | Two running containers, or more with a profile |
-| **Actions** | Create the private network and the volumes, start `ollama`, wait until it is healthy, then start `app` |
-| **Errors** | A wrong or empty setting: the app stops with exit code 78 and lists every problem. A crash: the container restarts by itself. |
+| **In** | The folder `app/` and `requirements.txt`. `.dockerignore` keeps everything else out, also your secrets |
+| **Out** | One image of about 93 MB |
+| **What it does** | Installs the packages, keeps only the result, runs as a normal user (not root), asks `/health` every 15 seconds |
+| **What can go wrong** | Three failed health checks: Docker marks the container `unhealthy`, and a deploy stops |
 
-More: [member2.md](member2.md)
+Member 1 explains this part: [member1.md](member1.md)
 
-### G. Pipeline
+## F. Compose and settings
+
+**One command, `docker compose up`, starts everything in the right order.**
+
+| | |
+|---|---|
+| **In** | `docker-compose.yml` and your settings in `.env` |
+| **Out** | Two running containers. With a profile also HTTPS or monitoring |
+| **What it does** | Creates the network and the volumes, starts ollama, waits until it is healthy, then starts the app |
+| **What can go wrong** | A wrong setting: the app stops (exit code 78) and lists every problem.<br>A crash: the container starts again by itself |
+
+Member 2 explains this part: [member2.md](member2.md)
+
+## G. Pipeline
+
+**GitHub tests every change, so broken code does not reach the users.**
 
 ```mermaid
 flowchart LR
-    PR[Pull request] --> T[Lint and unit tests]
-    PR --> S[Build image, Trivy scan]
-    PR --> K[Smoke test with a fake model]
-    PR --> M[Task checks of the member]
-    MG[Merge to main] --> CI[The same tests, scan and smoke test] --> PUB[Build, scan, push the image]
+    PR(["Pull request"]) --> T["Lint and unit tests"]
+    PR --> S["Build and security scan"]
+    PR --> K["Smoke test: play one debate"]
+    PR --> M["Task checks of the member"]
+    MG(["Merge to main"]) --> CI["The same tests again"] --> PUB["Publish the image"]
+    classDef start fill:#FFF1D6,stroke:#E09B1A,color:#1B2430
+    classDef work fill:#DCEBFF,stroke:#2F6FDB,color:#1B2430
+    classDef out fill:#DDF5E4,stroke:#2E9B57,color:#1B2430
+    class PR,MG start
+    class T,S,K,M,CI work
+    class PUB out
 ```
 
 | | |
 |---|---|
-| **Input** | A pull request, or a merge to `main` |
-| **Output** | Green or red checks; after a merge, an image with the tags `latest` and the full git SHA |
-| **Actions** | Run the tests, scan the image, start the whole stack and play one debate |
-| **Errors** | Any failed step is red, and nothing is published |
+| **In** | A pull request, or a merge to `main` |
+| **Out** | Green or red checks. After a merge: an image with the tags `latest` and the git SHA (the ID of the code) |
+| **What it does** | Runs the tests, scans the image with Trivy, starts everything with a fake AI and plays one debate |
+| **What can go wrong** | Any failed step turns red, and nothing is published |
 
-More: [member3.md](member3.md)
+Member 3 explains this part: [member3.md](member3.md)
 
-### H. Deployment
+## H. Deployment
 
-| | |
-|---|---|
-| **Input** | A server and an image tag: `scripts/deploy.sh user@host TAG` |
-| **Output** | The new version runs on the server; the old tag is written down |
-| **Actions** | Ansible prepares the server (Docker, firewall, nightly backup). `deploy.sh` pulls the image, starts it and waits until it is healthy. |
-| **Errors** | The new version is not healthy: `deploy.sh` goes back to the previous one. Found a bug later: `scripts/rollback.sh user@host`. |
-
-More: [member4.md](member4.md)
-
-### I. Monitoring
+**One command puts a version on the server. If it is broken, the old one comes back.**
 
 | | |
 |---|---|
-| **Input** | Every request and every call to the model |
-| **Output** | One JSON log line per request with a request ID, numbers on `/metrics`, a dashboard, one alert |
-| **Actions** | Prometheus reads `/metrics` every 15 seconds, and Grafana draws it. A load test measures how many users fit. |
-| **Errors** | More than 5% failed requests for 5 minutes: the alert fires. It is shown on the dashboard; nobody gets a message yet. |
+| **In** | A server and a version: `scripts/deploy.sh user@host TAG` |
+| **Out** | The new version runs, and the old version is written down |
+| **What it does** | Ansible prepares the server: Docker, firewall, backup every night.<br>`deploy.sh` downloads the image, starts it and waits until it is healthy |
+| **What can go wrong** | The new version is not healthy: `deploy.sh` goes back by itself.<br>You find a bug later: `scripts/rollback.sh user@host` |
 
-More: [monitoring.md](monitoring.md)
+Member 4 explains this part: [member4.md](member4.md)
 
-## 3. Known limits
+## I. Monitoring
 
-- The model is small. It sometimes writes weak objections, and the same debate can get a slightly different score.
-- There are no accounts, so the history is visible to everyone who can open the page.
-- One server only: if it is down, the app is down.
-- Not tried on a real server: the deployment, HTTPS with a real domain, and the nightly backup by itself.
+**Logs say what happened, numbers say how often, and the alert says when to look.**
+
+| | |
+|---|---|
+| **In** | Every request and every question to the AI |
+| **Out** | One log line per request with a request ID, numbers on `/metrics`, a dashboard, one alert |
+| **What it does** | Prometheus reads the numbers every 15 seconds, and Grafana draws them. A load test measures how many users fit |
+| **What can go wrong** | More than 5% of the requests fail for 5 minutes: the alert fires. It shows on the dashboard, but nobody gets a message yet |
+
+All four members explain this part: [monitoring.md](monitoring.md)
+
+---
+
+# Known limits
+
+- The AI model is small. Sometimes its objections are weak, and the same debate can get a slightly different score.
+- There are no accounts, so everyone who can open the page sees the history.
+- There is one server. If it is down, the app is down.
+- Not tried on a real server yet: the deployment, HTTPS with a real domain, and the backup running by itself at night.
+
+# Words used here
+
+| Word | Meaning |
+|---|---|
+| **API** | The addresses that the web page calls to talk to the app |
+| **Request, response** | What the page sends, and what it gets back |
+| **JSON** | A simple text format for data: `{"name": "value"}` |
+| **Stream** | An answer that arrives piece by piece instead of all at once |
+| **Image** | The packed app. **Container**: an image that is running |
+| **Docker Compose** | Starts several containers together from one file |
+| **Volume** | A folder that stays when its container is replaced |
+| **Profile** | A group of optional containers that you switch on |
+| **AI model** | The program that writes the text. Ours is `llama3.2:3b`, and **ollama** runs it |
+| **Prompt** | The instructions we give the AI model |
+| **Pipeline** | The steps that GitHub runs by itself for every change |
+| **Smoke test** | A short test: does it start, and does the main thing work? |
+| **Deploy, rollback** | Put a new version on the server, or go back to the old one |
