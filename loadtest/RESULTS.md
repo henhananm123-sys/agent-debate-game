@@ -71,8 +71,12 @@ smaller model; point `LLM_BASE_URL` at a bigger server. Measure again after each
 ## Again with PostgreSQL and the AI gateway
 
 Date: 2026-12-22, same laptop, 2 simultaneous debates for 3 minutes: 4 debates completed, objection p95 18.0 s, 32 of
-32 checks passed. So the two new services do not make it slower, and the answer stays 2. The bigger table above and the
-run with the fake model were measured before the change and not repeated.
+32 checks passed. So the two new services do not make it slower, and the answer stays 2. The bigger table above was
+measured before the change and not repeated.
+
+After the split into frontend and backend, with the fake model and 100 simultaneous debates for 1 minute, two runs:
+objection p95 6.2 s with 18 of 2642 calls failed (Prometheus and Grafana were starting on the same laptop), then 0 of
+3200 failed. The cause of the 18 was not found. The real model was not measured again after the split.
 
 ## Run it again
 
