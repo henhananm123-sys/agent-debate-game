@@ -425,7 +425,7 @@ def m4_t5():
     return "Caddy serves whatever DOMAIN is set to, with HTTPS"
 
 
-# ---------------------------------------------------------------- member 5: monitoring
+# ---------------------------------------------------------------- monitoring: shared by all four members
 
 # Loads app/observability.py with a tiny stand-in for prometheus_client, so nothing must be installed.
 PROBE = r"""
@@ -455,7 +455,7 @@ def probe_observability():
     return json.loads(r.stdout)
 
 
-def m5_t1():
+def m3_t6():
     """Request ID in the logs"""
     line = probe_observability()["line"]
     need("request_id" in line, f"a log line has only {', '.join(line)}, no request_id")
@@ -463,7 +463,7 @@ def m5_t1():
     return "every log line has request_id"
 
 
-def m5_t2():
+def m3_t7():
     """Debates-completed counter"""
     count = probe_observability()["count"]
     need(count is not None, "there is no Counter called da_debates_completed_total")
@@ -471,7 +471,7 @@ def m5_t2():
     return "da_debates_completed_total goes up by 1 per debate"
 
 
-def m5_t3():
+def m2_t6():
     """Scrape target"""
     path = "monitoring/prometheus/prometheus.yml"
     yaml_ok(path)
@@ -483,7 +483,7 @@ def m5_t3():
     return "Prometheus scrapes app:8000"
 
 
-def m5_t4():
+def m1_t6():
     """Alert threshold"""
     text = code("monitoring/prometheus/alerts.yml")
     limit = re.findall(r">\s*([\d.]+)", text)
@@ -495,11 +495,11 @@ def m5_t4():
     folder = (ROOT / "monitoring/prometheus").as_posix()
     r = run(["docker", "run", "--rm", "--entrypoint", "promtool", "-v", f"{folder}:/p:ro", "-w", "/p",
              "prom/prometheus:v3.17.0", "test", "rules", "alerts_test.yml"], timeout=300)
-    need(r.returncode == 0, "the numbers are right, but promtool's simulated outages fail (command in docs/member5.md)")
+    need(r.returncode == 0, "the numbers are right, but promtool's simulated outages fail (command in docs/monitoring.md)")
     return "above 5% for 5 minutes, and promtool's simulated outages pass"
 
 
-def m5_t5():
+def m4_t6():
     """k6 load test"""
     js = code("loadtest/debate.js")
     vus = re.search(r"const VUS = Number\(__ENV\.VUS \|\| (\d+)\)", js)
@@ -509,8 +509,8 @@ def m5_t5():
     need(duration, 'DURATION must be a number followed by s or m, for example "90s"')
     seconds = int(duration.group(1)) * (60 if duration.group(2) == "m" else 1)
     need(seconds >= 60, f"DURATION is {seconds} seconds, shorter than one debate, use at least 1 minute")
-    run_notes = re.search(r"^## Member 5's run\n(.*?)(?=^## |\Z)", read("loadtest/RESULTS.md"), re.S | re.M)
-    need(run_notes, "the section \"Member 5's run\" is gone from loadtest/RESULTS.md")
+    run_notes = re.search(r"^## Member 4's run\n(.*?)(?=^## |\Z)", read("loadtest/RESULTS.md"), re.S | re.M)
+    need(run_notes, "the section \"Member 4's run\" is gone from loadtest/RESULTS.md")
     cells = dict(re.findall(r"^\| *([^|]+?) *\| *([^|]*?) *\|$", run_notes.group(1), re.M))
     for name in ("Date", "Computer", "Users (VUS)", "Duration", "Debates completed", "Objection, p95", "Checks passed"):
         need(cells.get(name), f"loadtest/RESULTS.md has no value for '{name}', run k6 and write it down")
@@ -526,26 +526,26 @@ FILES = {  # where the TODO marker of each task is
     "m1-t3": ["Dockerfile"],
     "m1-t4": ["Dockerfile"],
     "m1-t5": ["Makefile"],
+    "m1-t6": ["monitoring/prometheus/alerts.yml"],
     "m2-t1": ["docker-compose.yml"],
     "m2-t2": ["docker-compose.yml"],
     "m2-t3": [".env.example"],
     "m2-t4": ["docker-compose.yml"],
     "m2-t5": ["docker-compose.yml"],
+    "m2-t6": ["monitoring/prometheus/prometheus.yml"],
     "m3-t1": [CI],
     "m3-t2": [CI],
     "m3-t3": [RELEASE],
     "m3-t4": [CI],
     "m3-t5": [CI],
+    "m3-t6": ["app/observability.py"],
+    "m3-t7": ["app/observability.py"],
     "m4-t1": ["scripts/deploy.sh"],
     "m4-t2": [PLAYBOOK],
     "m4-t3": ["scripts/rollback.sh"],
     "m4-t4": [PLAYBOOK],
     "m4-t5": ["deploy/Caddyfile"],
-    "m5-t1": ["app/observability.py"],
-    "m5-t2": ["app/observability.py"],
-    "m5-t3": ["monitoring/prometheus/prometheus.yml"],
-    "m5-t4": ["monitoring/prometheus/alerts.yml"],
-    "m5-t5": ["loadtest/debate.js", "loadtest/RESULTS.md"],
+    "m4-t6": ["loadtest/debate.js", "loadtest/RESULTS.md"],
 }
 
 
@@ -569,7 +569,7 @@ def main(argv):
     wanted = argv[0] if argv else ""
     tasks = [t for t in FILES if wanted in ("all", t, t[:2])]
     if not tasks:
-        sys.exit("usage: python scripts/check.py m2-t1 | m2 | all      (members 1-5, tasks 1-5)")
+        sys.exit("usage: python scripts/check.py m2-t1 | m2 | all      (members 1-4, tasks 1-6, member 3 also 7)")
     passed = 0
     for task in tasks:
         ok, reason = check(task)

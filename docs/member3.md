@@ -2,13 +2,13 @@
 
 You own what GitHub does by itself: test every pull request, then publish the image.
 
-The project is finished except for 5 small pieces that you write yourself. Each one is marked in the code with
+The project is finished except for 7 small pieces that you write yourself. Each one is marked in the code with
 `TODO(member3-taskT)`. Work in your own branch `member3-tasks`; the exact git steps are in
 [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 For each task: read it, change the file, **delete the TODO comment**, run the check, commit.
 
-Your files run on GitHub, not on your computer. The checks read the files; the real proof is your pull request,
+The files of tasks 1 to 5 run on GitHub, not on your computer. The checks read the files; the real proof is your pull request,
 where the new steps run for the first time. YAML cares about spaces: line your step up with the steps above it.
 
 | Task | What | File and line | Time | Check |
@@ -18,13 +18,15 @@ where the new steps run for the first time. YAML cares about spaces: line your s
 | 3 | Tag the image with the git SHA | `.github/workflows/release.yml` 38 | 10 min | `make check-m3-t3` |
 | 4 | Trivy security scan | `.github/workflows/ci.yml` 45 | 10 min | `make check-m3-t4` |
 | 5 | Smoke test | `.github/workflows/ci.yml` 54 | 10 min | `make check-m3-t5` |
+| 6 | Request ID in the logs | `app/observability.py` 52 | 5 min | `make check-m3-t6` |
+| 7 | Count completed debates | `app/observability.py` 32 | 10 min | `make check-m3-t7` |
 
-All five at once: `make check-m3`. Without `make` (Windows): `python scripts/check.py m3-t1` or `m3`.
+All seven at once: `make check-m3`. Without `make` (Windows): `python scripts/check.py m3-t1` or `m3`.
 A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
 
 Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
 
-## Your 5 tasks
+## Your 7 tasks
 
 ### Task 1: Lint step
 
@@ -90,9 +92,33 @@ It must end with `SMOKE TEST PASSED`.
 
 **Check:** `make check-m3-t5`
 
+### Task 6: Request ID in the logs
+
+**Where:** `app/observability.py`, line 52
+
+**What to do:** Add the request ID to the log line, so all lines of one request can be found together.
+
+**Hint:** The dictionary `line` in `JsonFormatter.format` becomes the JSON. `request_id` is a `ContextVar`, defined near
+the top of the file; `.get()` gives the value for the current request.
+
+**Check:** `make check-m3-t6`
+
+### Task 7: Count completed debates
+
+**Where:** `app/observability.py`, line 32
+
+**What to do:** Two spots in the same file. At the TODO, create the counter `da_debates_completed_total`. Then increase it in the
+function `debate_completed()` below; `main.py` already calls that function after each verdict.
+
+**Hint:** The line below the TODO, `JUDGE_JSON_FAILURES`, is a counter with the same form. A counter goes up by one with
+`.inc()`.
+
+**Check:** `make check-m3-t7`
+
 ## Why it is built this way
 
-This covers your whole area, not only the 5 tasks. Read it before you present.
+This covers your whole area, not only your tasks. Read it before you present. Monitoring is shared by all four
+members: read [monitoring.md](monitoring.md) too. How the app itself works is in the [design document](DESIGN.md).
 
 - **The logic lives in scripts; the workflows only call them.** You can run `scripts/smoke.sh` on a laptop and get the
   same result as CI. Debugging by pushing commits is slow.

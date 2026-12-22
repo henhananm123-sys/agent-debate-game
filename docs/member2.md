@@ -2,13 +2,13 @@
 
 You own how the containers run together: the network, the data, the settings and the limits.
 
-The project is finished except for 5 small pieces that you write yourself. Each one is marked in the code with
+The project is finished except for 6 small pieces that you write yourself. Each one is marked in the code with
 `TODO(member2-taskT)`. Work in your own branch `member2-tasks`; the exact git steps are in
 [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 For each task: read it, change the file, **delete the TODO comment**, run the check, commit.
 
-All your checks except task 3 need Docker running, but they only read the file: no container is started.
+All your checks except tasks 3 and 6 need Docker running, but they only read the file: no container is started.
 
 | Task | What | File and line | Time | Check |
 |---|---|---|---|---|
@@ -17,13 +17,14 @@ All your checks except task 3 need Docker running, but they only read the file: 
 | 3 | Document every setting | `.env.example` 6 | 20 min | `make check-m2-t3` |
 | 4 | Restart policy and memory limits | `docker-compose.yml` 13, 41 | 10 min | `make check-m2-t4` |
 | 5 | Profiles for the optional services | `docker-compose.yml` 63, 86, 98 | 5 min | `make check-m2-t5` |
+| 6 | Let Prometheus collect from the app | `monitoring/prometheus/prometheus.yml` 9 | 5 min | `make check-m2-t6` |
 
-All five at once: `make check-m2`. Without `make` (Windows): `python scripts/check.py m2-t1` or `m2`.
+All six at once: `make check-m2`. Without `make` (Windows): `python scripts/check.py m2-t1` or `m2`.
 A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
 
 Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
 
-## Your 5 tasks
+## Your 6 tasks
 
 ### Task 1: Private network
 
@@ -86,9 +87,21 @@ other two to `monitoring`. Three spots, same file.
 
 **Check:** `make check-m2-t5`
 
+### Task 6: Let Prometheus collect from the app
+
+**Where:** `monitoring/prometheus/prometheus.yml`, line 9
+
+**What to do:** The list of targets is empty. Add the app, so Prometheus reads `/metrics` every 15 seconds.
+
+**Hint:** Inside Docker, containers find each other by service name, not by `localhost`. Use the service name from
+`docker-compose.yml` and the port inside the container, as one string in quotes.
+
+**Check:** `make check-m2-t6`
+
 ## Why it is built this way
 
-This covers your whole area, not only the 5 tasks. Read it before you present.
+This covers your whole area, not only your tasks. Read it before you present. Monitoring is shared by all four
+members: read [monitoring.md](monitoring.md) too. How the app itself works is in the [design document](DESIGN.md).
 
 - **One user-defined bridge network, no ports on ollama.** Containers on the same network reach each other by service
   name (`http://ollama:11434`). A service without `ports:` cannot be reached from outside the host at all. So the
@@ -131,7 +144,7 @@ This covers your whole area, not only the 5 tasks. Read it before you present.
   on purpose (`always` would restart it even then).
 - **Hardening on the app service:** `read_only: true`, `tmpfs: /tmp`, `cap_drop: ALL`, `no-new-privileges`.
 - **Profiles.** A service with `profiles: [x]` is ignored unless `--profile x` is given. The caddy, prometheus and
-  grafana services are defined here so the profiles exist and start; Member 4 and Member 5 add their real
+  grafana services are defined here so the profiles exist and start; Member 4 and the monitoring part add their real
   configuration (Caddyfile, scrape config, dashboard) in their own branches.
 
 ## Everything in your area (finished version)

@@ -13,7 +13,7 @@ SOURCE = (Path(__file__).parent.parent / "app" / "observability.py").read_text(e
 
 def needs_task(number):
     """Skip a test while its team task is still open; it switches itself on when the TODO line is gone."""
-    marker = f"TODO(member5-task{number})"
+    marker = f"TODO(member3-task{number})"
     return pytest.mark.skipif(marker in SOURCE, reason=f"{marker} is still open")
 
 
@@ -25,7 +25,7 @@ def metric(client, name):
     return 0.0
 
 
-@needs_task(1)
+@needs_task(6)
 def test_log_lines_are_json_with_a_request_id():
     record = logging.LogRecord("da.x", logging.INFO, __file__, 1, 'say "%s"', ("hi",), None)
     record.fields = {"status": 200}
@@ -87,7 +87,7 @@ def test_model_ready_metric_is_zero_while_loading(make_client):
     assert metric(make_client(FakeLLM(installed=False), LLM_AUTO_PULL="false"), "da_model_ready") == 0
 
 
-@needs_task(2)
+@needs_task(7)
 def test_metrics_count_completed_debates(make_client):
     client = make_client()
     before = metric(client, "da_debates_completed_total")
