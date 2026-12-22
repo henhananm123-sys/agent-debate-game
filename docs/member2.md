@@ -30,10 +30,11 @@ Line numbers are for `main` before anyone changed it. If they moved, search for 
 
 **Where:** `docker-compose.yml`, line 31; `docker-compose.yml`, line 49
 
-**What to do:** Two spots in the same file. Put `app` and `ollama` on the network `private`, which is already declared at the
-bottom. Then delete the `ports:` of `ollama` (two lines), so nobody outside can use the model.
+**What to do:** Four spots in the same file. Put `app`, `db`, `gateway` and `ollama` on the network `private`, which is already
+declared at the bottom. Then delete the `ports:` of `ollama` (two lines), so nobody outside can use the model.
 
-**Hint:** Look at how the `caddy` service further down does it: one line. Keep the `ports:` of `app`.
+**Hint:** Look at how the `nginx` service further down does it: one line. Keep the `ports:` of `app`. Do all four in one
+go: a service that is left out cannot find the others any more.
 
 **Check:** `make check-m2-t1`
 
@@ -42,7 +43,7 @@ bottom. Then delete the `ports:` of `ollama` (two lines), so nobody outside can 
 **Where:** `docker-compose.yml`, line 30; `docker-compose.yml`, line 48; `docker-compose.yml`, line 120
 
 **What to do:** Without volumes, the debate history and the 2 GB model are lost whenever the containers are replaced. Mount
-`app_data` at `/data` in `app`, mount `ollama_models` at `/root/.ollama` in `ollama`, and declare both names in
+`app_data` at `/var/lib/postgresql` in `db`, mount `ollama_models` at `/root/.ollama` in `ollama`, and declare both names in
 the `volumes:` block at the bottom. Three spots, same file.
 
 **Hint:** The `grafana` service shows the form `- name:/path` under `volumes:`. In the block at the bottom, a name
@@ -70,7 +71,7 @@ this file is public.
 **What to do:** Two spots in the same file. Give `app` and `ollama` the restart policy `unless-stopped` and a `mem_limit`, so they
 come back after a reboot and cannot use up all the memory.
 
-**Hint:** `restart:` and `mem_limit:` are each one line, as in the `caddy` service. Take the limit from a variable with a
+**Hint:** `restart:` and `mem_limit:` are each one line, as in the `db` service. Take the limit from a variable with a
 default, the way `cpus:` does right there: `APP_MEM_LIMIT` with 256m, `OLLAMA_MEM_LIMIT` with 4g.
 
 **Check:** `make check-m2-t4`
@@ -79,11 +80,11 @@ default, the way `cpus:` does right there: `APP_MEM_LIMIT` with 256m, `OLLAMA_ME
 
 **Where:** `docker-compose.yml`, line 63; `docker-compose.yml`, line 86; `docker-compose.yml`, line 98
 
-**What to do:** `caddy`, `prometheus` and `grafana` have the placeholder profile `todo`. Replace it: `caddy` belongs to `proxy`, the
+**What to do:** `nginx`, `prometheus` and `grafana` have the placeholder profile `todo`. Replace it: `nginx` belongs to `proxy`, the
 other two to `monitoring`. Three spots, same file.
 
-**Hint:** Check the result yourself: `docker compose --profile proxy config --services` must list caddy, and
-`docker compose config --services` must list only app and ollama.
+**Hint:** Check the result yourself: `docker compose --profile proxy config --services` must list nginx, and
+`docker compose config --services` must list only app, db, gateway and ollama.
 
 **Check:** `make check-m2-t5`
 
@@ -103,25 +104,33 @@ other two to `monitoring`. Three spots, same file.
 This covers your whole area, not only your tasks. Read it before you present. Monitoring is shared by all four
 members: read [monitoring.md](monitoring.md) too. How the app itself works is in the [design document](DESIGN.md).
 
-- **One user-defined bridge network, no ports on ollama.** Containers on the same network reach each other by service
-  name (`http://ollama:11434`). A service without `ports:` cannot be reached from outside the host at all. So the
-  model server is private by construction, not by firewall rule.
+- **One user-defined bridge network, a port only on app.** Containers on the same network reach each other by service
+  name (`http://gateway:8000`, `db:5432`). A service without `ports:` cannot be reached from outside the host at all.
+  So the database and the model server are private by construction, not by firewall rule.
+- **PostgreSQL between the app and the data.** A file on a volume can be used safely by one app only. A database server
+  can serve several, and it can be backed up while people play. Only `db` mounts `app_data`; the app has no volume.
+- **A gateway between the app and ollama.** The model answers one question at a time. The gateway keeps the queue, says
+  no at once when more than `GATEWAY_MAX_WAITING` questions wait, and is the only service that gets `LLM_BASE_URL` and
+  `LLM_API_KEY`. It runs the same image as the app with another `command:`, so there is one image to build and scan.
 - **Not `internal: true`.** An internal network has no route to the internet. Ollama needs the internet once, to
   download the model, and a published port does not work on an internal-only network. After the first download you
   could move ollama to an internal network; that is a hardening step, noted here, not done.
 - **Named volumes, not bind mounts.** Docker manages the path and the permissions, the compose file works unchanged
-  on Linux, macOS and Windows, and the non-root user owns the volume from the first start.
+  on Linux, macOS and Windows, and the user inside the container owns the volume from the first start.
 - **`${VAR-default}`, with a single dash.** The task says "one command: `docker compose up`" and also "fail clearly
   on a missing value". These pull in opposite directions, so the rule is:
   - No `.env` at all, or a line deleted: the default in the compose file is used. One command still works.
   - A line left empty (`LLM_MODEL=`): the single-dash form passes the empty value through (`:-` would hide it), and
     the app refuses to start and names the variable.
-  - The app itself has **no fallback in code** for `LLM_MODEL` and `DB_PATH`. `docker run` of the bare image
-    without them stops with a clear message.
+  - The app itself has **no fallback in code** for `LLM_MODEL` and for the place of the data (`DATABASE_URL` or
+    `DB_PATH`). `docker run` of the bare image without a model stops with a clear message.
+- **The database password** is the variable `DB_PASSWORD`. PostgreSQL reads it only on the very first start, so changing
+  it later in `.env` alone locks the app out. The database has no port, so only our own containers can try it at all.
 - **Validation collects every problem before failing.** Fixing a config one error per restart is slow. The message
   lists all of them and points to `.env.example`. Exit code 78 is the conventional "configuration error" code.
 - **`depends_on: condition: service_healthy`.** Plain `depends_on` only waits for the container to *start*. With the
-  health condition the app starts only after `ollama list` succeeds, which means the Ollama server is answering.
+  health condition the app starts only after `pg_isready` succeeds in `db`, and the gateway only after `ollama list`
+  succeeds in `ollama`. The app waits for the gateway only to start, because it tries again by itself.
   The app does **not** wait for the model download: it starts, pulls the model itself and shows "model is loading"
   in the UI and in `/health`. Blocking the whole app for a 2 GB download would look like a hang.
 - **Limits.** `mem_limit` stops one container taking the host down. The default model needs about 3 GB, so ollama
@@ -142,20 +151,20 @@ members: read [monitoring.md](monitoring.md) too. How the app itself works is in
   one laptop; the direction is what matters.
 - **`restart: unless-stopped`.** The stack comes back after a crash or a reboot, but stays down if a human stopped it
   on purpose (`always` would restart it even then).
-- **Hardening on the app service:** `read_only: true`, `tmpfs: /tmp`, `cap_drop: ALL`, `no-new-privileges`.
-- **Profiles.** A service with `profiles: [x]` is ignored unless `--profile x` is given. The caddy, prometheus and
+- **Hardening on the app and the gateway:** `read_only: true`, `tmpfs: /tmp`, `cap_drop: ALL`, `no-new-privileges`.
+- **Profiles.** A service with `profiles: [x]` is ignored unless `--profile x` is given. The nginx, prometheus and
   grafana services are defined here so the profiles exist and start; Member 4 and the monitoring part add their real
-  configuration (Caddyfile, scrape config, dashboard) in their own branches.
+  configuration (nginx config, scrape config, dashboard) in their own branches.
 
 ## Everything in your area (finished version)
 
 | # | Task | Where | Result |
 |---|------|-------|--------|
-| 1 | Private network, only the app port exposed | `docker-compose.yml` network `private` | `ollama` has no `ports:`; only `app` publishes 8000 |
-| 2 | Named volumes for SQLite and the Ollama models | volumes `app_data`, `ollama_models` | Data and the 2 GB model survive `docker compose down` |
+| 1 | Private network, only the app port exposed | `docker-compose.yml` network `private` | `db`, `gateway` and `ollama` have no `ports:`; only `app` publishes 8000 |
+| 2 | Named volumes for PostgreSQL and the Ollama models | volumes `app_data`, `ollama_models` | Data and the 2 GB model survive `docker compose down` |
 | 3 | Config through `.env`, `.env.example`, startup validation | `.env.example`, `app/config.py`, `app/server.py` | A missing or bad value stops the app with exit code 78 and a list of every problem |
-| 4 | Restart policies, memory and CPU limits, `depends_on` with health | each service | `unless-stopped`; app 256 MB / 1 CPU, ollama 4 GB / 2 CPUs; app starts only after ollama is healthy |
-| 5 | Profiles: default, `monitoring`, `proxy` | `profiles:` on caddy, prometheus, grafana | `docker compose up` starts exactly 2 containers |
+| 4 | Restart policies, memory and CPU limits, `depends_on` with health | each service | `unless-stopped`; app 256 MB / 1 CPU, db 256 MB, gateway 128 MB, ollama 4 GB / 2 CPUs; app starts only after db is healthy |
+| 5 | Profiles: default, `monitoring`, `proxy` | `profiles:` on nginx, prometheus, grafana | `docker compose up` starts exactly 4 containers |
 
 ## Commands to demonstrate
 
@@ -163,10 +172,10 @@ These show the finished state, so some work only when your tasks are done.
 
 ```bash
 docker compose config -q && echo valid          # syntax check
-docker compose config --services                # ollama app            (2 services)
-docker compose --profile proxy --profile monitoring config --services   # 5 services
+docker compose config --services                # db ollama gateway app (4 services)
+docker compose --profile proxy --profile monitoring config --services   # 7 services
 docker compose up -d                            # start; first run downloads the model
-docker compose ps                               # app shows 0.0.0.0:8000->8000, ollama shows no host port
+docker compose ps                               # app shows 0.0.0.0:8000->8000, the others show no host port
 curl localhost:8000/health                      # model_status: loading, then ready
 
 # clear failure on an empty value
@@ -174,6 +183,10 @@ docker compose run --rm --no-deps -e LLM_MODEL= app
 #   FATAL: Invalid configuration:
 #     - LLM_MODEL is required but is missing or empty
 #   Set these in .env (see .env.example) or as environment variables.
+
+# look into the database, and at the queue of the gateway
+docker compose exec db psql -U debates -c "SELECT persona, status, total FROM debates"
+docker compose exec app python -c "import httpx; print(httpx.get('http://gateway:8000/health').text)"
 
 # limits, restart policy, private network, volumes
 docker inspect devils-advocate-ollama-1 --format 'mem={{.HostConfig.Memory}} cpus={{.HostConfig.NanoCpus}} restart={{.HostConfig.RestartPolicy.Name}}'
@@ -184,40 +197,40 @@ docker compose down && docker compose up -d     # history and the model are stil
 
 ## Five questions a teacher might ask
 
-1. **How does the app find Ollama without an IP address?**
-   Docker runs a DNS server for every user-defined network. The service name `ollama` resolves to that container's
+1. **How does the app find the database without an IP address?**
+   Docker runs a DNS server for every user-defined network. The service name `db` resolves to that container's
    address on the `private` network. The default bridge network does not do this, which is one reason to define
    your own.
 2. **What is the difference between `expose`, `ports` and having neither?**
    `ports` publishes a container port on the host, so the outside world can reach it. `expose` is documentation only.
    With neither, the port is still reachable from other containers on the same network, and from nowhere else.
-   That is the state ollama is in.
+   That is the state db, gateway and ollama are in.
 3. **What happens to the data on `docker compose down`? And on `down -v`?**
    `down` removes containers and the network; named volumes stay, so the history and the model are kept. `down -v`
    also deletes the volumes: the history is gone and the model is downloaded again.
 4. **Why is `/health` healthy while the model is still downloading? Does `depends_on` then mean anything?**
-   `depends_on` with a health condition guarantees order: the Ollama *server* answers before the app starts, so the
+   `depends_on` with a health condition guarantees order: the database answers before the app starts, so the
    app's first request does not hit a closed port. The model is a second, slower step that the app manages and
    reports. Marking the app unhealthy for ten minutes on first start would make every monitor and proxy treat a
    normal start as an outage.
 5. **Where is a secret such as `LLM_API_KEY` kept, and what stops it leaking?**
    Only in `.env` on the machine that runs the stack. `.env` is in `.gitignore` (never committed) and the
-   `.dockerignore` allow-list keeps it out of the image. The app never logs it. For a real deployment a secrets
+   `.dockerignore` allow-list keeps it out of the image. Only the gateway gets it, and never logs it. For a real deployment a secrets
    manager or Docker secrets would be the next step; for a free local model the key is empty anyway.
 
 ## Check by hand when all members are merged
 
 - [ ] `docker compose config -q` prints nothing and exits 0.
-- [ ] `docker compose up -d` on a clean machine starts exactly 2 containers (`docker compose ps`).
-- [ ] `docker compose ps` shows a host port only on `app`. From another machine, port 11434 is closed.
+- [ ] `docker compose up -d` on a clean machine starts exactly 4 containers (`docker compose ps`).
+- [ ] `docker compose ps` shows a host port only on `app`. From another machine, ports 5432 and 11434 are closed.
 - [ ] `http://localhost:8000` shows the "model is loading" banner during the first download, then lets you start.
 - [ ] `docker compose down && docker compose up -d`: History page still shows earlier debates; no second download.
 - [ ] Copy `.env.example` to `.env`, set `LLM_MODEL=` (empty), `docker compose up app`: the log shows
       `LLM_MODEL is required but is missing or empty`. Restore the value afterwards.
 - [ ] Set `RATE_LIMIT_PER_MINUTE=abc` and `TRUST_PROXY=maybe` together: both are named in one error message.
-- [ ] `docker stats --no-stream` shows the limits (256 MiB for app, 4 GiB for ollama).
+- [ ] `docker stats --no-stream` shows the limits (256 MiB for app and db, 128 MiB for gateway, 4 GiB for ollama).
 - [ ] `docker logs devils-advocate-ollama-1 2>&1 | grep n_threads` shows the same number as `OLLAMA_CPUS`.
-- [ ] Reboot the host (or restart Docker): both containers come back by themselves. (`docker kill` does not show
+- [ ] Reboot the host (or restart Docker): all four containers come back by themselves. (`docker kill` does not show
       this: Docker treats it as a manual stop.)
 - [ ] `docker compose --profile proxy up -d` and `--profile monitoring up -d` each add their containers and nothing else.
 - [ ] `.env` is not tracked: `git status` does not list it.

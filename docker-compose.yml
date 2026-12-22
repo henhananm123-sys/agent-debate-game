@@ -1,5 +1,6 @@
-# Default run (docker compose up) is exactly two containers: app and ollama.
-# Optional extras:  docker compose --profile proxy up -d       (Caddy, HTTPS)
+# Default run (docker compose up) is four containers:
+#   app -> db (PostgreSQL) for the data, and app -> gateway -> ollama for the AI.
+# Optional extras:  docker compose --profile proxy up -d       (nginx, HTTPS)
 #                   docker compose --profile monitoring up -d  (Prometheus, Grafana)
 # Every ${VAR-default} below can be set in .env (see .env.example).
 name: devils-advocate
@@ -12,31 +13,78 @@ services:
       target: runtime
     restart: unless-stopped
     depends_on:
-      ollama:
+      db:
         condition: service_healthy
+      gateway:
+        condition: service_started
     environment:
-      LLM_BASE_URL: ${LLM_BASE_URL-http://ollama:11434/v1}
+      LLM_BASE_URL: http://gateway:8000/v1   # always the gateway; the gateway knows the real address
       LLM_MODEL: ${LLM_MODEL-llama3.2:3b}
-      LLM_API_KEY: ${LLM_API_KEY-}
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS-300}
       LLM_AUTO_PULL: ${LLM_AUTO_PULL-true}
       SAFETY_LLM_CHECK: ${SAFETY_LLM_CHECK-true}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE-60}
       TRUST_PROXY: ${TRUST_PROXY-false}
       LOG_LEVEL: ${LOG_LEVEL-INFO}
-      DB_PATH: /data/debates.db
+      DATABASE_URL: postgresql://debates@db:5432/debates
+      PGPASSWORD: ${DB_PASSWORD-debates}
     ports:
       - "${APP_BIND-0.0.0.0}:${APP_PORT-8000}:8000"   # the only published port in the default profile
-    volumes:
-      - app_data:/data
     networks: [private]
     read_only: true
-    tmpfs: [/tmp]
+    tmpfs: [/tmp, /data]                               # nothing is kept in this container
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: ${APP_MEM_LIMIT-256m}
     cpus: ${APP_CPUS-1.0}
     # healthcheck: defined in the image (Dockerfile HEALTHCHECK calls /health)
+
+  # Between app and app_data: the only service that touches the data.
+  db:
+    image: postgres:18.7-alpine3.25
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: debates
+      POSTGRES_DB: debates
+      POSTGRES_PASSWORD: ${DB_PASSWORD-debates}
+    volumes:
+      - app_data:/var/lib/postgresql
+    networks: [private]                                # no ports: reachable only from this network
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${DB_MEM_LIMIT-256m}
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "debates"]   # -h: not ready during the first setup
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 20s
+
+  # Between app and ollama: a queue in front of the AI (app/gateway.py). Same image as app, other command.
+  gateway:
+    image: ${APP_IMAGE-devils-advocate}:${APP_TAG-local}
+    build:
+      context: .
+      target: runtime
+    command: ["python", "-m", "app.gateway"]
+    restart: unless-stopped
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      LLM_BASE_URL: ${LLM_BASE_URL-http://ollama:11434/v1}
+      LLM_API_KEY: ${LLM_API_KEY-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS-300}
+      GATEWAY_PARALLEL: ${OLLAMA_NUM_PARALLEL-1}       # as many at once as ollama can answer
+      GATEWAY_MAX_WAITING: ${GATEWAY_MAX_WAITING-20}
+      LOG_LEVEL: ${LOG_LEVEL-INFO}
+    networks: [private]                                # no ports: reachable only from this network
+    read_only: true
+    tmpfs: [/tmp, /data]                               # nothing is kept in this container
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.5
 
   ollama:
     image: ollama/ollama:0.40.22
@@ -60,23 +108,24 @@ services:
       start_period: 10s
 
   # ---- profile: proxy (off by default) ----
-  caddy:
-    image: caddy:2.11.9-alpine
+  nginx:
+    image: nginx:1.31.11-alpine
     profiles: [proxy]
     restart: unless-stopped
+    command: ["nginx", "-g", "load_module modules/ngx_http_acme_module.so; daemon off;"]   # ACME: automatic certificates
     depends_on:
       app:
         condition: service_healthy
     environment:
       DOMAIN: ${DOMAIN-localhost}
+      NGINX_ENVSUBST_FILTER: ^DOMAIN$$   # fill in only this variable in the template
     ports:
       - "${HTTP_PORT-80}:80"            # needed for the Let's Encrypt check and the redirect to HTTPS
       - "${HTTPS_PORT-443}:443"
-      - "${HTTPS_PORT-443}:443/udp"     # HTTP/3
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data                # certificates: keep them, Let's Encrypt limits re-issuing
-      - caddy_config:/config
+      - ./deploy/nginx/site.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./deploy/nginx/certificate.sh:/docker-entrypoint.d/30-certificate.sh:ro
+      - nginx_certificates:/var/lib/nginx-certificates   # keep them, Let's Encrypt limits re-issuing
     networks: [private]
     mem_limit: 128m
     cpus: 0.5
@@ -116,9 +165,8 @@ networks:
     driver: bridge
 
 volumes:
-  app_data:         # the SQLite file
+  app_data:         # the database files of PostgreSQL
   ollama_models:    # downloaded models (about 2 GB for the default)
-  caddy_data:       # TLS certificates
-  caddy_config:
+  nginx_certificates:
   prometheus_data:
   grafana_data:

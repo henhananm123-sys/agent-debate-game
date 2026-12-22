@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 from . import observability as obs
 from . import prompts, safety
 from .config import Settings, load_settings
-from .db import Database
+from .db import DatabaseError, open_database
 from .judge import JudgeError, judge_with_retry
 from .llm import LLMClient, LLMError, ModelState
 from .ratelimit import RateLimiter
@@ -73,7 +73,7 @@ def sse(event: dict) -> str:
 
 def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
     settings = settings or load_settings()
-    db = Database(settings.db_path)
+    db = open_database(settings.database)
     llm = llm or LLMClient(settings)
     model = ModelState(llm, settings.auto_pull)
     limiter = RateLimiter(settings.rate_limit_per_minute)
@@ -90,6 +90,7 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
         task.cancel()
         if hasattr(llm, "close"):
             await llm.close()
+        db.close()
 
     app = FastAPI(title="Devil's Advocate", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.model = model
@@ -275,6 +276,11 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
     async def llm_error(request: Request, exc: LLMError):
         log.warning("LLM error: %s", exc)
         return JSONResponse({"detail": "The model failed to answer. Try again."}, status_code=502)
+
+    @app.exception_handler(DatabaseError)
+    async def database_error(request: Request, exc: DatabaseError):
+        log.error("database error: %s", exc)
+        return JSONResponse({"detail": "The database did not answer. Try again."}, status_code=500)
 
     @app.get("/")
     async def index():

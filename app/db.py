@@ -1,4 +1,4 @@
-"""SQLite storage: one file, no server."""
+"""Storage. In Docker Compose: the PostgreSQL server "db". Alone (make run) and in tests: one SQLite file."""
 import json
 import os
 import sqlite3
@@ -26,6 +26,15 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS idx_messages_debate ON messages(debate_id);
 CREATE INDEX IF NOT EXISTS idx_debates_total ON debates(total);
 """
+
+
+class DatabaseError(RuntimeError):
+    """The database did not answer. Routes turn this into HTTP 500 with a clear message."""
+
+
+def open_database(address: str):
+    """`address` is a postgresql:// address or the path of a SQLite file."""
+    return PostgresDatabase(address) if address.startswith("postgresql://") else Database(address)
 
 
 class Database:
@@ -93,3 +102,39 @@ class Database:
 
     def leaderboard(self, limit: int = 10) -> list[dict]:
         return self._run(self._LIST + "ORDER BY total DESC, created_at ASC LIMIT ?", (limit,))
+
+    def close(self):
+        pass  # SQLite opens and closes the file for every call
+
+
+class PostgresDatabase(Database):
+    """The same calls on PostgreSQL. The password comes from the variable PGPASSWORD."""
+
+    def __init__(self, address: str):
+        from psycopg.rows import dict_row  # imported here: SQLite users do not need it
+        from psycopg_pool import ConnectionPool
+
+        # check: a connection that died (for example after a database restart) is replaced before use
+        self._pool = ConnectionPool(
+            address, min_size=1, max_size=5, timeout=10, check=ConnectionPool.check_connection,
+            kwargs={"row_factory": dict_row}, open=False,
+        )
+        self._pool.open(wait=True, timeout=60)
+        schema = SCHEMA.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY")
+        self._run(schema.replace(" REAL ", " DOUBLE PRECISION "))
+
+    def _run(self, sql, args=()):
+        import psycopg
+        from psycopg_pool import PoolTimeout
+
+        # PostgreSQL writes %s where SQLite writes ?, and cannot store the character NUL
+        args = tuple(a.replace("\x00", "") if isinstance(a, str) else a for a in args)
+        try:
+            with self._pool.connection() as c:
+                cursor = c.execute(sql.replace("?", "%s"), args or None)
+                return cursor.fetchall() if cursor.description else []
+        except (psycopg.OperationalError, PoolTimeout) as exc:
+            raise DatabaseError(str(exc)) from exc
+
+    def close(self):
+        self._pool.close()

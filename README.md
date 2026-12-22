@@ -14,7 +14,8 @@ docker compose up
 Open http://localhost:8000. The first start downloads the model (about 2 GB). Until it is ready, the page shows
 "The model is loading" with the progress. Later starts take seconds.
 
-This starts exactly two containers: `app` (FastAPI, SQLite, the web page) and `ollama` (the model).
+This starts exactly four containers: `app` (FastAPI, the web page), `db` (PostgreSQL, the debates), `gateway` (the
+queue in front of the AI) and `ollama` (the model).
 
 ```bash
 docker compose down        # stop; history and the model are kept
@@ -51,11 +52,11 @@ Both are off by default.
 
 | Profile | Adds | Start | Then open |
 |---------|------|-------|-----------|
-| `proxy` | Caddy, HTTPS with automatic certificates | `docker compose --profile proxy up -d` | `https://<DOMAIN>` (default `https://localhost`, with a browser warning) |
+| `proxy` | nginx, HTTPS with automatic certificates | `docker compose --profile proxy up -d` | `https://<DOMAIN>` (default `https://localhost`, with a browser warning) |
 | `monitoring` | Prometheus, Grafana, one dashboard, one alert | `docker compose --profile monitoring up -d` | http://localhost:3000, login `admin` / `admin` |
 
 Use both: `docker compose --profile proxy --profile monitoring up -d`. Change `GRAFANA_ADMIN_PASSWORD` in `.env`
-before the first start of Grafana. On a server with the proxy, also set `APP_BIND=127.0.0.1` and `TRUST_PROXY=true`.
+before the first start of Grafana, and `DB_PASSWORD` before the first start of the database. On a server with the proxy, also set `APP_BIND=127.0.0.1` and `TRUST_PROXY=true`.
 
 ## Team work
 
@@ -68,7 +69,7 @@ The app is finished. Each of the 4 members still writes 6 or 7 small pieces, mar
 | 1 | Images | `Dockerfile`, `.dockerignore`, `Makefile`, `monitoring/prometheus/alerts.yml` | [docs/member1.md](docs/member1.md) |
 | 2 | Compose and configuration | `docker-compose.yml`, `.env.example`, `monitoring/prometheus/prometheus.yml` | [docs/member2.md](docs/member2.md) |
 | 3 | Pipeline | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `app/observability.py` | [docs/member3.md](docs/member3.md) |
-| 4 | Deployment | `scripts/deploy.sh`, `scripts/rollback.sh`, `ansible/playbook.yml`, `deploy/Caddyfile`, `loadtest/` | [docs/member4.md](docs/member4.md) |
+| 4 | Deployment | `scripts/deploy.sh`, `scripts/rollback.sh`, `ansible/playbook.yml`, `deploy/nginx/`, `loadtest/` | [docs/member4.md](docs/member4.md) |
 
 Monitoring has no owner: each member writes a piece of it. See [docs/monitoring.md](docs/monitoring.md).
 
@@ -87,9 +88,9 @@ On `main`, `docker compose up` works from the start. Until the tasks are merged,
 ## How it works
 
 ```
-browser --> app (FastAPI) --> ollama (OpenAI-compatible API)
+browser --> app (FastAPI) --> gateway (queue) --> ollama (OpenAI-compatible API)
                |
-            SQLite file on a volume
+            db (PostgreSQL) --> data on a volume
 ```
 
 | Step | Request |
@@ -118,5 +119,5 @@ ruff check . && pytest                         # the LLM is mocked
 python scripts/play_debate.py                  # plays one full debate against the running stack and checks the JSON
 ```
 
-To run the app without Docker, set `LLM_BASE_URL=http://localhost:11434/v1`, `LLM_MODEL` and `DB_PATH=data/debates.db`,
+To run the app without Docker, with a SQLite file in place of PostgreSQL and without the gateway, set `LLM_BASE_URL=http://localhost:11434/v1`, `LLM_MODEL` and `DB_PATH=data/debates.db`,
 then `python -m app.server`.

@@ -101,7 +101,7 @@ contact point, which needs an address to send to.
 
 ## Check by hand when all members are merged
 
-- [ ] `docker compose up -d` without a profile still starts only 2 containers.
+- [ ] `docker compose up -d` without a profile still starts only 4 containers.
 - [ ] Every line of `docker compose logs --no-log-prefix app` is JSON with a `request_id`.
 - [ ] The `demo-1` commands above show the same ID in the response header and in the log.
 - [ ] `curl localhost:8000/metrics | grep ^da_` lists all the metrics in the table.

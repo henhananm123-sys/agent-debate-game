@@ -1,0 +1,44 @@
+# HTTPS in front of the app (compose profile "proxy"). nginx fills in ${DOMAIN} when it starts.
+# DOMAIN=example.com  -> certificate.sh lets nginx get and renew a Let's Encrypt certificate by itself.
+#                        Needs: DNS for the domain pointing at this host, ports 80 and 443 open.
+# DOMAIN=localhost    -> certificate.sh makes a self-signed certificate (browsers warn; fine for testing).
+server {
+    listen 443 ssl;
+    server_name ${DOMAIN};
+    http2 on;
+    include /etc/nginx/certificate.conf;
+
+    client_max_body_size 64k;
+    server_tokens off;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+
+    # /metrics is for Prometheus inside the private network, not for the internet.
+    location = /metrics {
+        return 404;
+    }
+
+    location / {
+        # Look the name up again every 10 s: the app gets a new address with every deploy.
+        resolver 127.0.0.11 valid=10s;
+        set $app http://app:8000;
+        proxy_pass $app;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_buffering off;         # send each word of the AI on at once
+        proxy_read_timeout 660s;     # the judge may take minutes, and is asked twice at most
+    }
+}
+
+server {
+    listen 80 default_server;
+    server_tokens off;
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}

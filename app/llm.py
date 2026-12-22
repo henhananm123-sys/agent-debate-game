@@ -5,6 +5,8 @@ import logging
 
 import httpx
 
+from .observability import request_id
+
 log = logging.getLogger("da.llm")
 
 
@@ -17,7 +19,16 @@ class LLMClient:
         self.base_url = settings.llm_base_url
         self.model = settings.llm_model
         headers = {"Authorization": f"Bearer {settings.llm_api_key}"} if settings.llm_api_key else {}
-        self._http = httpx.AsyncClient(headers=headers, timeout=httpx.Timeout(settings.llm_timeout, connect=5))
+        self._http = httpx.AsyncClient(
+            headers=headers,
+            timeout=httpx.Timeout(settings.llm_timeout, connect=5),
+            event_hooks={"request": [self._add_request_id]},
+        )
+
+    @staticmethod
+    async def _add_request_id(request):
+        """The AI gateway logs the same ID, so one debate can be followed through both services."""
+        request.headers["X-Request-ID"] = request_id.get()
 
     async def close(self):
         await self._http.aclose()
