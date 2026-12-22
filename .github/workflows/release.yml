@@ -48,7 +48,7 @@ jobs:
         run: |
           {
             echo "tags<<END"
-            echo "$TAGS" | sed 's/:\([^:]*\)$/-frontend:\1/'
+            while IFS= read -r tag; do echo "${tag%:*}-frontend:${tag##*:}"; done <<< "$TAGS"
             echo "END"
           } >> "$GITHUB_OUTPUT"
       - name: Build the backend (kept local for the scan)
