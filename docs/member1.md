@@ -12,15 +12,15 @@ Tasks 1, 2, 4 and 6 need Docker running. Their first check builds the image and 
 
 | Task | What | File and line | Time | Check |
 |---|---|---|---|---|
-| 1 | Run as a non-root user | `Dockerfile` 31 | 15 min | `make check-m1-t1` |
-| 2 | Keep secrets and junk out of the build | `.dockerignore` 2 | 5 min | `make check-m1-t2` |
-| 3 | Pin the base image | `Dockerfile` 1 | 10 min | `make check-m1-t3` |
-| 4 | Add the health check | `Dockerfile` 38 | 15 min | `make check-m1-t4` |
-| 5 | Add make image-size | `Makefile` 37 | 15 min | `make check-m1-t5` |
-| 6 | The alert threshold | `monitoring/prometheus/alerts.yml` 10 | 10 min | `make check-m1-t6` |
+| 1 | Run as a non-root user | `Dockerfile` 31 | 15 min | `python scripts/check.py m1-t1` |
+| 2 | Keep secrets and junk out of the build | `.dockerignore` 2 | 5 min | `python scripts/check.py m1-t2` |
+| 3 | Pin the base image | `Dockerfile` 1 | 10 min | `python scripts/check.py m1-t3` |
+| 4 | Add the health check | `Dockerfile` 38 | 15 min | `python scripts/check.py m1-t4` |
+| 5 | Add make image-size | `Makefile` 37 | 15 min | `python scripts/check.py m1-t5` |
+| 6 | The alert threshold | `monitoring/prometheus/alerts.yml` 10 | 10 min | `python scripts/check.py m1-t6` |
 
-All six at once: `make check-m1`. Without `make` (Windows): `python scripts/check.py m1-t1` or `m1`.
-A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
+All six at once: `python scripts/check.py m1`. Run it in the project folder. If `python` is not found, type `py`.
+A check prints `PASS` or `FAIL` and one reason.
 
 Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
 
@@ -38,7 +38,7 @@ create a group `app` (gid 10001), create a user `app` (uid 10001) in that group,
 Join commands with `&&` and end a line with `\` to continue on the next one. Use the numbers in `USER`, like
 `USER uid:gid`. If the check says it cannot write to /data, you forgot `chown`.
 
-**Check:** `make check-m1-t1`
+**Check:** `python scripts/check.py m1-t1`
 
 ### Task 2: Keep secrets and junk out of the build
 
@@ -51,7 +51,7 @@ entries above the `!` lines so that only the files the build needs get in.
 everything; the `!` lines below then let the needed files back in. Which of the two is safer when somebody adds a
 new secret file next month?
 
-**Check:** `make check-m1-t2`
+**Check:** `python scripts/check.py m1-t2`
 
 ### Task 3: Pin the base image
 
@@ -64,7 +64,7 @@ that names the exact Python version and the exact Alpine version.
 The tag looks like `python:X.Y.Z-alpineA.B` (only the first two numbers of the Alpine version). All tags are on
 https://hub.docker.com/_/python/tags. For an even stronger pin, add `@sha256:...` after the tag.
 
-**Check:** `make check-m1-t3`
+**Check:** `python scripts/check.py m1-t3`
 
 ### Task 4: Add the health check
 
@@ -78,7 +78,7 @@ There is no curl in this image, but there is Python: `python -c "import urllib.r
 an error when the app is down or answers with an error, and then Python exits with code 1, which is what Docker
 needs.
 
-**Check:** `make check-m1-t4`
+**Check:** `python scripts/check.py m1-t4`
 
 ### Task 5: Add make image-size
 
@@ -91,7 +91,7 @@ needs.
 `docker image inspect IMAGE:TAG --format '{{.Size}}'` prints the size in bytes. In a Makefile write `$$` where the
 shell needs `$`, for example `echo $$(( 5000000 / 1000000 )) MB`. Extra: fail when it is over 200 MB.
 
-**Check:** `make check-m1-t5`
+**Check:** `python scripts/check.py m1-t5`
 
 ### Task 6: The alert threshold
 
@@ -103,7 +103,7 @@ shell needs `$`, for example `echo $$(( 5000000 / 1000000 )) MB`. Extra: fail wh
 **Hint:** The rule divides failed requests by all requests, so the result is between 0 and 1. Durations are written like
 `30s` or `2h`. The check then simulates six situations with Prometheus' own test tool.
 
-**Check:** `make check-m1-t6`
+**Check:** `python scripts/check.py m1-t6`
 
 ## Why it is built this way
 

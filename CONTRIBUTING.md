@@ -30,9 +30,10 @@ Open `docs/memberN.md`, go to the file and line, write the missing piece, and de
 **4. Run its check**
 
 ```bash
-make check-mN-tT                  # for example: make check-m2-t1
-python scripts/check.py mN-tT     # the same without make
+python scripts/check.py mN-tT     # for example: python scripts/check.py m2-t1
 ```
+
+Run it in the project folder. If `python` is not found, type `py`. Most checks need Docker Desktop to be running.
 
 `FAIL` tells you in one line what is missing. Change the file and run it again until it says `PASS`.
 
@@ -46,7 +47,7 @@ git commit -m "memberN task T: what you did"
 Repeat steps 3 to 5 for each task, so you get one commit per task. Then check them all:
 
 ```bash
-make check-mN
+python scripts/check.py mN
 ```
 
 **6. Push your branch**
