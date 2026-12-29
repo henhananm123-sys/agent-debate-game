@@ -4,11 +4,11 @@ This part has no owner. Each of you writes a piece of it, and all of you must be
 
 | Piece | Who | Check |
 |---|---|---|
-| The alert threshold | Member 1, task 6 | `make check-m1-t6` |
-| Prometheus collects from the backend | Member 2, task 6 | `make check-m2-t6` |
-| Request ID in the logs | Member 3, task 6 | `make check-m3-t6` |
-| Count completed debates | Member 3, task 7 | `make check-m3-t7` |
-| Load test | Member 4, task 6 | `make check-m4-t6` |
+| The alert threshold | Member 1, task 6 | `python scripts/check.py m1-t6` |
+| Prometheus collects from the backend | Member 2, task 6 | `python scripts/check.py m2-t6` |
+| Request ID in the logs | Member 3, task 6 | `python scripts/check.py m3-t6` |
+| Count completed debates | Member 3, task 7 | `python scripts/check.py m3-t7` |
+| Load test | Member 4, task 6 | `python scripts/check.py m4-t6` |
 
 ## Why it is built this way
 

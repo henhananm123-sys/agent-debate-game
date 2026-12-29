@@ -14,15 +14,15 @@ model, so do it when your computer is not busy.
 
 | Task | What | File and line | Time | Check |
 |---|---|---|---|---|
-| 1 | Host and tag in deploy.sh | `scripts/deploy.sh` 17 | 10 min | `make check-m4-t1` |
-| 2 | Switch the firewall on | `ansible/playbook.yml` 132 | 15 min | `make check-m4-t2` |
-| 3 | Finish rollback.sh | `scripts/rollback.sh` 24 | 10 min | `make check-m4-t3` |
-| 4 | Backup every night | `ansible/playbook.yml` 139 | 5 min | `make check-m4-t4` |
-| 5 | Site address for HTTPS | `frontend/nginx/site.conf.template` 6 | 5 min | `make check-m4-t5` |
-| 6 | Load test | `loadtest/debate.js` 12; `loadtest/RESULTS.md` 53 | 20 min | `make check-m4-t6` |
+| 1 | Host and tag in deploy.sh | `scripts/deploy.sh` 17 | 10 min | `python scripts/check.py m4-t1` |
+| 2 | Switch the firewall on | `ansible/playbook.yml` 132 | 15 min | `python scripts/check.py m4-t2` |
+| 3 | Finish rollback.sh | `scripts/rollback.sh` 24 | 10 min | `python scripts/check.py m4-t3` |
+| 4 | Backup every night | `ansible/playbook.yml` 139 | 5 min | `python scripts/check.py m4-t4` |
+| 5 | Site address for HTTPS | `frontend/nginx/site.conf.template` 6 | 5 min | `python scripts/check.py m4-t5` |
+| 6 | Load test | `loadtest/debate.js` 12; `loadtest/RESULTS.md` 53 | 20 min | `python scripts/check.py m4-t6` |
 
-All six at once: `make check-m4`. Without `make` (Windows): `python scripts/check.py m4-t1` or `m4`.
-A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
+All six at once: `python scripts/check.py m4`. Run it in the project folder. If `python` is not found, type `py`.
+A check prints `PASS` or `FAIL` and one reason.
 
 Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
 
@@ -38,7 +38,7 @@ argument and `TAG` to the second. If one is missing, the script must stop and sa
 **Hint:** `$1` is the first argument. `"${1:?some message}"` means: use argument 1, or stop with this message. `rollback.sh`
 does the same thing near the top.
 
-**Check:** `make check-m4-t1`
+**Check:** `python scripts/check.py m4-t1`
 
 ### Task 2: Switch the firewall on
 
@@ -52,7 +52,7 @@ ufw and denies all other incoming traffic.
 https://docs.ansible.com/ansible/latest/collections/community/general/ufw_module.html. It must come after the
 task that allows SSH. Why?
 
-**Check:** `make check-m4-t2`
+**Check:** `python scripts/check.py m4-t2`
 
 ### Task 3: Finish rollback.sh
 
@@ -64,7 +64,7 @@ that deploys that tag again.
 **Hint:** The host is in `$TARGET`, the tag in `$previous`. Call `deploy.sh` with both, in that order. Use
 `"$(dirname "$0")/deploy.sh"`, so it works from any folder. Put every variable in double quotes.
 
-**Check:** `make check-m4-t3`
+**Check:** `python scripts/check.py m4-t3`
 
 ### Task 4: Backup every night
 
@@ -75,7 +75,7 @@ that deploys that tag again.
 **Hint:** Two options, each a number in quotes: `minute:` and `hour:`. With `hour: "5"` alone it would run 60 times, once
 for every minute of that hour. Choose an hour from 0 to 5.
 
-**Check:** `make check-m4-t4`
+**Check:** `python scripts/check.py m4-t4`
 
 ### Task 5: Site address for HTTPS
 
@@ -87,7 +87,7 @@ from the settings. nginx asks Let's Encrypt for a certificate for exactly this n
 **Hint:** The file is a template: when the container starts, `${NAME}` is replaced by the environment variable `NAME`. The
 variable is `DOMAIN`. Keep the `;` at the end of the line.
 
-**Check:** `make check-m4-t5`
+**Check:** `python scripts/check.py m4-t5`
 
 ### Task 6: Load test
 
@@ -107,7 +107,7 @@ grafana/k6:2.4.0 run -`.) The run takes longer than the duration, because starte
 `debates_completed`, `objection_seconds` with `p(95)`, and `checks_succeeded`. A red cross at `p(95)<30` is a
 result, not a mistake: it means your computer is too slow for that many users. Write down what you measured.
 
-**Check:** `make check-m4-t6`
+**Check:** `python scripts/check.py m4-t6`
 
 ## Why it is built this way
 

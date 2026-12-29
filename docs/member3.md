@@ -13,16 +13,16 @@ where the new steps run for the first time. YAML cares about spaces: line your s
 
 | Task | What | File and line | Time | Check |
 |---|---|---|---|---|
-| 1 | Lint step | `.github/workflows/ci.yml` 30 | 5 min | `make check-m3-t1` |
-| 2 | Unit-test step | `.github/workflows/ci.yml` 31 | 5 min | `make check-m3-t2` |
-| 3 | Tag the image with the git SHA | `.github/workflows/release.yml` 38 | 10 min | `make check-m3-t3` |
-| 4 | Trivy security scan | `.github/workflows/ci.yml` 49 | 10 min | `make check-m3-t4` |
-| 5 | Smoke test | `.github/workflows/ci.yml` 58 | 10 min | `make check-m3-t5` |
-| 6 | Request ID in the logs | `app/observability.py` 52 | 5 min | `make check-m3-t6` |
-| 7 | Count completed debates | `app/observability.py` 32 | 10 min | `make check-m3-t7` |
+| 1 | Lint step | `.github/workflows/ci.yml` 30 | 5 min | `python scripts/check.py m3-t1` |
+| 2 | Unit-test step | `.github/workflows/ci.yml` 31 | 5 min | `python scripts/check.py m3-t2` |
+| 3 | Tag the image with the git SHA | `.github/workflows/release.yml` 38 | 10 min | `python scripts/check.py m3-t3` |
+| 4 | Trivy security scan | `.github/workflows/ci.yml` 49 | 10 min | `python scripts/check.py m3-t4` |
+| 5 | Smoke test | `.github/workflows/ci.yml` 58 | 10 min | `python scripts/check.py m3-t5` |
+| 6 | Request ID in the logs | `app/observability.py` 52 | 5 min | `python scripts/check.py m3-t6` |
+| 7 | Count completed debates | `app/observability.py` 32 | 10 min | `python scripts/check.py m3-t7` |
 
-All seven at once: `make check-m3`. Without `make` (Windows): `python scripts/check.py m3-t1` or `m3`.
-A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
+All seven at once: `python scripts/check.py m3`. Run it in the project folder. If `python` is not found, type `py`.
+A check prints `PASS` or `FAIL` and one reason.
 
 Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
 
@@ -42,7 +42,7 @@ code.
 ```
 The command is in the TODO. Try it on your computer first: `pip install -r requirements-dev.txt`.
 
-**Check:** `make check-m3-t1`
+**Check:** `python scripts/check.py m3-t1`
 
 ### Task 2: Unit-test step
 
@@ -53,7 +53,7 @@ turns red.
 
 **Hint:** Same shape as task 1. Run `pytest` on your computer first, so you know what a green run looks like.
 
-**Check:** `make check-m3-t2`
+**Check:** `python scripts/check.py m3-t2`
 
 ### Task 3: Tag the image with the git SHA
 
@@ -65,7 +65,7 @@ the full git SHA (the frontend image copies the list by itself). Then you can al
 **Hint:** The line above it in the list, `type=raw,value=latest,...`, shows the form: `type=raw,value=` followed by the
 value. GitHub has the SHA in `${{ github.sha }}`. Do not put a comment inside the list.
 
-**Check:** `make check-m3-t3`
+**Check:** `python scripts/check.py m3-t3`
 
 ### Task 4: Trivy security scan
 
@@ -78,7 +78,7 @@ critical vulnerability.
 Read the script to see which option makes it fail. On your computer:
 `docker build --target runtime -t devils-advocate:ci . && scripts/scan.sh devils-advocate:ci` (the backend only).
 
-**Check:** `make check-m3-t4`
+**Check:** `python scripts/check.py m3-t4`
 
 ### Task 5: Smoke test
 
@@ -90,7 +90,7 @@ Read the script to see which option makes it fail. On your computer:
 **Hint:** One `run:` line. Try the script on your computer first (on Windows, in Git Bash: `PYTHON=python scripts/smoke.sh`).
 It must end with `SMOKE TEST PASSED`.
 
-**Check:** `make check-m3-t5`
+**Check:** `python scripts/check.py m3-t5`
 
 ### Task 6: Request ID in the logs
 
@@ -101,7 +101,7 @@ It must end with `SMOKE TEST PASSED`.
 **Hint:** The dictionary `line` in `JsonFormatter.format` becomes the JSON. `request_id` is a `ContextVar`, defined near
 the top of the file; `.get()` gives the value for the current request.
 
-**Check:** `make check-m3-t6`
+**Check:** `python scripts/check.py m3-t6`
 
 ### Task 7: Count completed debates
 
@@ -113,7 +113,7 @@ function `debate_completed()` below; `main.py` already calls that function after
 **Hint:** The line below the TODO, `JUDGE_JSON_FAILURES`, is a counter with the same form. A counter goes up by one with
 `.inc()`.
 
-**Check:** `make check-m3-t7`
+**Check:** `python scripts/check.py m3-t7`
 
 ## Why it is built this way
 

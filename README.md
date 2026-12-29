@@ -74,8 +74,8 @@ The app is finished. Each of the 4 members still writes 6 or 7 small pieces, mar
 
 Monitoring has no owner: each member writes a piece of it. See [docs/monitoring.md](docs/monitoring.md).
 
-Check your work with `make check-m2-t1` (one task) or `make check-m2` (one member), or without make:
-`python scripts/check.py m2-t1`. Every pull request shows the same checks.
+Check your work with `python scripts/check.py m2-t1` (one task) or `python scripts/check.py m2` (one member). With `make`
+installed, `make check-m2-t1` does the same; Windows does not have it. Every pull request shows the same checks.
 
 | Branch | What it is |
 |--------|------------|

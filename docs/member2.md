@@ -12,15 +12,15 @@ All your checks except tasks 3 and 6 need Docker running, but they only read the
 
 | Task | What | File and line | Time | Check |
 |---|---|---|---|---|
-| 1 | Private network | `docker-compose.yml` 24, 53, 70, 99, 117 | 10 min | `make check-m2-t1` |
-| 2 | Named volumes | `docker-compose.yml` 69, 116, 165 | 10 min | `make check-m2-t2` |
-| 3 | Document every setting | `.env.example` 6 | 20 min | `make check-m2-t3` |
-| 4 | Restart policy and memory limits | `docker-compose.yml` 36, 109 | 10 min | `make check-m2-t4` |
-| 5 | Profiles for the optional services | `docker-compose.yml` 131, 143 | 5 min | `make check-m2-t5` |
-| 6 | Let Prometheus collect from the backend | `monitoring/prometheus/prometheus.yml` 9 | 5 min | `make check-m2-t6` |
+| 1 | Private network | `docker-compose.yml` 24, 53, 70, 99, 117 | 10 min | `python scripts/check.py m2-t1` |
+| 2 | Named volumes | `docker-compose.yml` 69, 116, 165 | 10 min | `python scripts/check.py m2-t2` |
+| 3 | Document every setting | `.env.example` 6 | 20 min | `python scripts/check.py m2-t3` |
+| 4 | Restart policy and memory limits | `docker-compose.yml` 36, 109 | 10 min | `python scripts/check.py m2-t4` |
+| 5 | Profiles for the optional services | `docker-compose.yml` 131, 143 | 5 min | `python scripts/check.py m2-t5` |
+| 6 | Let Prometheus collect from the backend | `monitoring/prometheus/prometheus.yml` 9 | 5 min | `python scripts/check.py m2-t6` |
 
-All six at once: `make check-m2`. Without `make` (Windows): `python scripts/check.py m2-t1` or `m2`.
-A check prints `PASS` or `FAIL` and one reason. After a `FAIL`, `make` adds its own `Error` line; ignore it.
+All six at once: `python scripts/check.py m2`. Run it in the project folder. If `python` is not found, type `py`.
+A check prints `PASS` or `FAIL` and one reason.
 
 Line numbers are for `main` before anyone changed it. If they moved, search for the TODO text.
 
@@ -36,7 +36,7 @@ declared at the bottom. Then delete the `ports:` of `ollama` (two lines), so nob
 **Hint:** Look at how the `prometheus` service further down does it: one line. Keep the `ports:` of `frontend`. Do all five in
 one go: a service that is left out cannot find the others any more.
 
-**Check:** `make check-m2-t1`
+**Check:** `python scripts/check.py m2-t1`
 
 ### Task 2: Named volumes
 
@@ -49,7 +49,7 @@ the `volumes:` block at the bottom. Three spots, same file.
 **Hint:** The `grafana` service shows the form `- name:/path` under `volumes:`. In the block at the bottom, a name
 followed by `:` and nothing else is enough.
 
-**Check:** `make check-m2-t2`
+**Check:** `python scripts/check.py m2-t2`
 
 ### Task 3: Document every setting
 
@@ -62,7 +62,7 @@ value and one comment line above it that says what it does.
 dash: `${LLM_MODEL-llama3.2:3b}`. What they do is in the README and in `app/config.py`. `LLM_API_KEY` stays empty:
 this file is public.
 
-**Check:** `make check-m2-t3`
+**Check:** `python scripts/check.py m2-t3`
 
 ### Task 4: Restart policy and memory limits
 
@@ -74,7 +74,7 @@ come back after a reboot and cannot use up all the memory.
 **Hint:** `restart:` and `mem_limit:` are each one line, as in the `db` service. Take the limit from a variable with a
 default, the way `cpus:` does right there: `BACKEND_MEM_LIMIT` with 256m, `OLLAMA_MEM_LIMIT` with 4g.
 
-**Check:** `make check-m2-t4`
+**Check:** `python scripts/check.py m2-t4`
 
 ### Task 5: Profiles for the optional services
 
@@ -86,7 +86,7 @@ spots, same file.
 **Hint:** Check the result yourself: `docker compose --profile monitoring config --services` must list prometheus and
 grafana, and `docker compose config --services` must list only frontend, backend, db, gateway and ollama.
 
-**Check:** `make check-m2-t5`
+**Check:** `python scripts/check.py m2-t5`
 
 ### Task 6: Let Prometheus collect from the backend
 
@@ -97,7 +97,7 @@ grafana, and `docker compose config --services` must list only frontend, backend
 **Hint:** Inside Docker, containers find each other by service name, not by `localhost`. Use the service name from
 `docker-compose.yml` and the port inside the container, as one string in quotes.
 
-**Check:** `make check-m2-t6`
+**Check:** `python scripts/check.py m2-t6`
 
 ## Why it is built this way
 
